@@ -1,0 +1,536 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, ChevronLeft, CircleAlert, Download, ExternalLink, ImagePlus, Sparkles, Trash2 } from "lucide-react";
+import { api, mensagem } from "@/lib/api";
+import { ficheiroPublico } from "@/lib/config";
+import { ACEITA, apagarDoArmazenamento, carregarParaPost } from "@/lib/ficheiros";
+import { ESTADO_PUBLICACAO, FORMATO, REDE, doCampoData, haQuanto, paraCampoData, quando } from "@/lib/formato";
+import type { Eu, Formato, LinkAprovacao, Post as TPost, Publicacao, Rede } from "@/lib/tipos";
+import { Folha } from "@/components/Folha";
+import { Erro, ErroDeCarga, EstadoPill, Logo, useAccao } from "@/components/comum";
+import { Carregar, Moldura } from "@/components/Moldura";
+import { BotaoCopiar, PartilharLink } from "@/components/PartilharLink";
+
+export function Post() {
+  return <Moldura>{(eu) => <Abrir eu={eu} />}</Moldura>;
+}
+
+function Abrir({ eu }: { eu: Eu }) {
+  const [id, setId] = useState<string | null>(null);
+  const [post, setPost] = useState<TPost | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const carregar = useCallback(async (p: string) => {
+    try {
+      setPost(await api.post(p));
+      setErro(null);
+    } catch (err) {
+      setErro(mensagem(err));
+    }
+  }, []);
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search).get("p");
+    setTimeout(() => {
+      setId(p);
+      if (p) void carregar(p);
+      else setErro("Falta escolher o post.");
+    }, 0);
+  }, [carregar]);
+  if (erro && !post) return <ErroDeCarga erro={erro} onTentar={() => id && carregar(id)} />;
+  if (!post) return <Carregar />;
+  return <Editor key={post.id} eu={eu} post={post} setPost={setPost} />;
+}
+
+interface Campos {
+  titulo: string;
+  legenda: string;
+  formato: Formato;
+  redes: Rede[];
+  data: string;
+  notas: string;
+}
+const camposDe = (p: TPost): Campos => ({ titulo: p.titulo, legenda: p.legenda ?? "", formato: p.formato, redes: p.redes, data: paraCampoData(p.data), notas: p.notas ?? "" });
+
+function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost) => void }) {
+  const router = useRouter();
+  const [c, setC] = useState<Campos>(camposDe(post));
+  const { ocupado, erro, setErro, fazer } = useAccao();
+  const [link, setLink] = useState<LinkAprovacao | null>(null);
+  const [ia, setIa] = useState(false);
+  const [feita, setFeita] = useState<Publicacao | null>(null);
+  const [apagar, setApagar] = useState(false);
+  const [porOutroMeio, setPorOutroMeio] = useState(false);
+
+  const gestor = eu.papel === "gestor";
+  const suspenso = eu.modulo !== "activo";
+  const fechado = post.estado === "publicado";
+  // À espera do cliente ou já aprovado, o que o cliente viu não muda sem voltar a «A preparar».
+  const trancado = post.estado === "aprovacao" || post.estado === "pronto" || fechado;
+  const pedeAprovacao = post.marca_completa?.aprovacao ?? true;
+  const orig = camposDe(post);
+  const sujo = JSON.stringify(orig) !== JSON.stringify(c);
+  const aplicar = (p: TPost) => { setPost(p); setC(camposDe(p)); };
+
+  const guardar = async (): Promise<TPost> => {
+    if (!sujo) return post;
+    const p = await api.postGuardar({
+      id: post.id,
+      ...(c.titulo !== orig.titulo ? { titulo: c.titulo.trim() } : {}),
+      ...(c.legenda !== orig.legenda ? { legenda: c.legenda } : {}),
+      ...(c.formato !== orig.formato ? { formato: c.formato } : {}),
+      ...(JSON.stringify(c.redes) !== JSON.stringify(orig.redes) ? { redes: c.redes } : {}),
+      ...(c.data !== orig.data ? { data: doCampoData(c.data) } : {}),
+      ...(c.notas !== orig.notas ? { notas: c.notas } : {}),
+    });
+    aplicar(p);
+    return p;
+  };
+  const mover = (estado: TPost["estado"], texto?: string) =>
+    fazer(async () => {
+      await guardar();
+      const p = await api.postMover(post.id, estado, texto);
+      aplicar(p);
+      return p;
+    });
+  const abrirLink = () => fazer(async () => setLink(await api.marcaLink(post.marca_id)));
+
+  // Enquanto uma rede estiver a preparar o envio (um vídeo, por exemplo), pergunta-se de vez em quando.
+  const aEnviar = post.publicacoes.some((y) => y.estado === "a_enviar" || y.estado === "a_confirmar");
+  useEffect(() => {
+    if (!aEnviar) return;
+    const t = setInterval(async () => {
+      try { setPost(await api.confirmarEnvios(post.id)); } catch { /* tenta na próxima volta */ }
+    }, 16000);
+    return () => clearInterval(t);
+  }, [aEnviar, post.id, setPost]);
+
+  const legendaCompleta = () => post.legenda ?? "";
+  const automaticas = post.publicacoes.filter((y) => y.modo === "auto" && (y.estado === "agendada" || y.estado === "falhou"));
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-4 pb-24">
+      <div className="flex items-center justify-between gap-3">
+        <Link href="/quadro" className="btn btn-ghost btn-sm"><ChevronLeft size={16} aria-hidden />Posts</Link>
+        <EstadoPill estado={post.estado} />
+      </div>
+      <Link href={`/marca?m=${post.marca_id}`} className="flex items-center gap-2.5">
+        <Logo marca={post.marca} lado={32} />
+        <span className="min-w-0 truncate font-display text-[15px] font-bold">{post.marca?.nome}</span>
+      </Link>
+
+      {post.alteracao && post.estado === "preparar" && (
+        <div className="rounded-xl bg-accent-soft px-4 py-3 text-accent-text" role="status">
+          <p className="text-sm font-bold">O cliente pediu uma alteração</p>
+          <p className="mt-1 text-[15px] whitespace-pre-wrap">{post.alteracao}</p>
+        </div>
+      )}
+
+      <section className="card space-y-4 p-4 sm:p-5">
+        <div>
+          <label className="field-label" htmlFor="p-titulo">A ideia</label>
+          <input id="p-titulo" className="field" value={c.titulo} maxLength={160} disabled={fechado} onChange={(e) => setC({ ...c, titulo: e.target.value })} />
+          <p className="hint">Só a agência vê. O cliente vê os ficheiros e a legenda.</p>
+        </div>
+
+        <Ficheiros eu={eu} post={post} aplicar={aplicar} trancado={trancado || suspenso} onErro={setErro} />
+
+        <div>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <label className="text-sm font-semibold" htmlFor="p-legenda">Legenda</label>
+            {!trancado && !suspenso && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIa(true)}><Sparkles size={15} aria-hidden />BOSS AI</button>
+            )}
+          </div>
+          <textarea id="p-legenda" className="field min-h-36" value={c.legenda} maxLength={5000} disabled={trancado} onChange={(e) => setC({ ...c, legenda: e.target.value })}
+            placeholder="O texto que acompanha o post nas redes." />
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted">
+            <span>{c.legenda.length} letras{c.redes.includes("x") && c.legenda.length > 280 ? " · passa os 280 do X" : c.redes.includes("instagram") && c.legenda.length > 2200 ? " · passa os 2200 do Instagram" : ""}</span>
+            {!trancado && post.marca_completa?.hashtags && !c.legenda.includes(post.marca_completa.hashtags) && (
+              <button type="button" className="font-semibold underline" onClick={() => setC({ ...c, legenda: `${c.legenda.trimEnd()}${c.legenda.trim() ? "\n\n" : ""}${post.marca_completa!.hashtags}` })}>Juntar as hashtags do cliente</button>
+            )}
+          </div>
+          {trancado && !fechado && <p className="hint">Para mudar a legenda ou os ficheiros, traga o post de volta a «A preparar».</p>}
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="field-label" htmlFor="p-data">Quando se publica</label>
+            <input id="p-data" type="datetime-local" className="field" value={c.data} disabled={fechado} onChange={(e) => setC({ ...c, data: e.target.value })} />
+            <p className="hint">Hora de Luanda. Pode ficar sem data.</p>
+          </div>
+          <div>
+            <label className="field-label" htmlFor="p-formato">Formato</label>
+            <select id="p-formato" className="field" value={c.formato} disabled={trancado} onChange={(e) => setC({ ...c, formato: e.target.value as Formato })}>
+              {(Object.keys(FORMATO) as Formato[]).map((f) => <option key={f} value={f}>{FORMATO[f]}</option>)}
+            </select>
+          </div>
+        </div>
+
+        <fieldset disabled={fechado}>
+          <legend className="field-label">Redes</legend>
+          <div className="flex flex-wrap gap-2">
+            {eu.redes.map((r) => {
+              const on = c.redes.includes(r);
+              return (
+                <button key={r} type="button" role="checkbox" aria-checked={on}
+                  onClick={() => setC({ ...c, redes: on ? c.redes.filter((x) => x !== r) : eu.redes.filter((x) => x === r || c.redes.includes(x)) })}
+                  className={`min-h-10 rounded-lg border px-3 text-sm font-semibold disabled:opacity-60 ${on ? "border-strong bg-strong text-on-strong" : "border-line bg-surface text-muted"}`}>
+                  {REDE[r]}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <div>
+          <label className="field-label" htmlFor="p-notas">Notas da agência</label>
+          <textarea id="p-notas" className="field min-h-20" value={c.notas} maxLength={2000} disabled={fechado} onChange={(e) => setC({ ...c, notas: e.target.value })} placeholder="Referências, o que falta, quem trata do quê. O cliente não vê." />
+        </div>
+      </section>
+
+      <Erro texto={erro} />
+
+      {/* O passo seguinte, conforme o estado */}
+      {!suspenso && (
+        <section className="card space-y-3 p-4 sm:p-5">
+          {post.estado === "ideia" && (
+            <>
+              <p className="text-[15px] text-muted">Ainda é só uma ideia. Quando for para avançar, passe a preparar.</p>
+              <button type="button" className="btn btn-primary w-full" disabled={ocupado} onClick={() => mover("preparar")}>Começar a preparar</button>
+            </>
+          )}
+          {post.estado === "preparar" && (pedeAprovacao ? (
+            <>
+              <p className="text-[15px] text-muted">Quando os ficheiros e a legenda estiverem prontos, envie ao cliente para aprovar.</p>
+              <button type="button" className="btn btn-primary w-full" disabled={ocupado}
+                onClick={async () => { if (await mover("aprovacao")) await abrirLink(); }}>
+                {ocupado ? "Um momento…" : "Enviar ao cliente para aprovar"}
+              </button>
+              {gestor && <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={() => setPorOutroMeio(true)}>O cliente já aprovou por outro meio</button>}
+              <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={() => mover("ideia")}>Voltar a ideia</button>
+            </>
+          ) : (
+            <>
+              <p className="text-[15px] text-muted">Este cliente não pede aprovação: quando estiver tudo certo, marque como pronto.</p>
+              <button type="button" className="btn btn-primary w-full" disabled={ocupado} onClick={() => mover("pronto")}>Está pronto a publicar</button>
+              <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={() => mover("ideia")}>Voltar a ideia</button>
+            </>
+          ))}
+          {post.estado === "aprovacao" && (
+            <>
+              <p className="text-[15px]">À espera do cliente{post.pedido_em ? ` ${haQuanto(post.pedido_em)}` : ""}. Envie-lhe o link de aprovação.</p>
+              <button type="button" className="btn btn-primary w-full" disabled={ocupado} onClick={abrirLink}>Ver o link para enviar ao cliente</button>
+              {gestor && <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={() => setPorOutroMeio(true)}>O cliente já aprovou por outro meio</button>}
+              <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={() => mover("preparar")}>Trazer de volta para mudar</button>
+            </>
+          )}
+          {post.estado === "pronto" && (
+            <>
+              <p className="text-[15px]">
+                {post.aprovado_por ? <>Aprovado por <strong>{post.aprovado_por}</strong>{post.aprovado_em ? `, ${quando(post.aprovado_em)}` : ""}.</> : "Pronto a publicar."}
+                {post.data ? ` Publica-se ${quando(post.data)}.` : " Sem data marcada."}
+              </p>
+              <Publicacoes post={post} onFeita={setFeita} />
+              {automaticas.length > 0 && (
+                <button type="button" className="btn btn-primary w-full" disabled={ocupado || aEnviar} onClick={() => fazer(async () => aplicar(await api.publicarAgora(post.id)))}>
+                  {ocupado ? "A enviar para as redes…" : automaticas.some((y) => y.estado === "falhou") ? "Tentar publicar outra vez" : "Publicar agora nas redes ligadas"}
+                </button>
+              )}
+              <div className="grid gap-2 sm:grid-cols-2">
+                <BotaoCopiar texto={legendaCompleta} nome="Copiar a legenda" />
+                {post.lista_ficheiros.length > 0 && (
+                  <a className="btn btn-ghost" href={`${ficheiroPublico(post.lista_ficheiros[0].caminho)}?download=`}><Download size={16} aria-hidden />Descarregar {post.lista_ficheiros.length > 1 ? "o primeiro ficheiro" : "o ficheiro"}</a>
+                )}
+              </div>
+              <button type="button" className="btn btn-ghost w-full" disabled={ocupado || aEnviar} onClick={() => mover("publicado")}>Já publiquei tudo à mão</button>
+              <button type="button" className="btn btn-ghost w-full" disabled={ocupado || aEnviar} onClick={() => mover("preparar")}>Reabrir para mudar</button>
+            </>
+          )}
+          {fechado && (
+            <>
+              <p className="text-[15px]">Publicado{post.publicado_em ? ` ${quando(post.publicado_em)}` : ""}.</p>
+              <Publicacoes post={post} onFeita={setFeita} />
+              {gestor && <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={() => mover("pronto")}>Foi engano: ainda não está publicado</button>}
+            </>
+          )}
+        </section>
+      )}
+
+      <Historico post={post} aplicar={aplicar} />
+
+      {(gestor || !fechado) && (
+        <button type="button" className="btn btn-danger w-full sm:w-auto" onClick={() => setApagar(true)}><Trash2 size={16} aria-hidden />Apagar o post</button>
+      )}
+
+      {/* Guardar: aparece quando há alterações por guardar */}
+      {sujo && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur">
+          <div className="container-x flex max-w-3xl items-center justify-between gap-3 py-3">
+            <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => setC(orig)}>Desfazer</button>
+            <button type="button" className="btn btn-primary" disabled={ocupado || !c.titulo.trim()} onClick={() => fazer(guardar)}>{ocupado ? "A guardar…" : "Guardar alterações"}</button>
+          </div>
+        </div>
+      )}
+
+      <Folha aberta={!!link} titulo="Enviar ao cliente" onFechar={() => setLink(null)}>
+        {link && <PartilharLink link={link} marca={post.marca?.nome ?? "a marca"} />}
+      </Folha>
+
+      <Folha aberta={ia} titulo="Legendas do BOSS AI" onFechar={() => setIa(false)}>
+        {ia && <Legendas post={post} campos={c} onEscolher={(t) => { setC({ ...c, legenda: t }); setIa(false); }} />}
+      </Folha>
+
+      <Folha aberta={!!feita} titulo={feita ? `Publicado no ${REDE[feita.rede]}` : ""} onFechar={() => setFeita(null)}>
+        {feita && <MarcarFeita publicacao={feita} onFeito={(p) => { aplicar(p); setFeita(null); }} />}
+      </Folha>
+
+      <Folha aberta={porOutroMeio} titulo="Aprovado por outro meio" onFechar={() => setPorOutroMeio(false)}>
+        {porOutroMeio && (
+          <NotaCurta rotulo="Como foi que o cliente aprovou?" exemplo="Por exemplo: aprovou por telefone." botao="Marcar como aprovado"
+            onConfirmar={async (t) => { if (await mover("pronto", t)) setPorOutroMeio(false); }} ocupado={ocupado} erro={erro} />
+        )}
+      </Folha>
+
+      <Folha aberta={apagar} titulo="Apagar o post?" onFechar={() => setApagar(false)}>
+        <p className="text-[15px] text-muted">Apaga a ideia, a legenda, os ficheiros e o histórico. Não se pode desfazer.</p>
+        <Erro texto={erro} />
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          <button type="button" className="btn btn-danger" disabled={ocupado} onClick={() => fazer(async () => {
+            const r = await api.postApagar(post.id);
+            await apagarDoArmazenamento(r.caminhos ?? []);
+            router.replace("/quadro");
+          })}>{ocupado ? "A apagar…" : "Apagar"}</button>
+          <button type="button" className="btn btn-ghost" onClick={() => setApagar(false)}>Cancelar</button>
+        </div>
+      </Folha>
+    </div>
+  );
+}
+
+function Ficheiros({ eu, post, aplicar, trancado, onErro }: { eu: Eu; post: TPost; aplicar: (p: TPost) => void; trancado: boolean; onErro: (e: string | null) => void }) {
+  const entrada = useRef<HTMLInputElement>(null);
+  const [aCarregar, setACarregar] = useState<{ nome: string; p: number }[]>([]);
+  const [ocupado, setOcupado] = useState(false);
+  const lista = post.lista_ficheiros;
+
+  const carregar = async (ficheiros: File[]) => {
+    onErro(null);
+    setOcupado(true);
+    try {
+      for (const f of ficheiros) {
+        setACarregar((a) => [...a, { nome: f.name, p: 0 }]);
+        try {
+          const dados = await carregarParaPost(eu.company_id!, post.id, f, (p) => setACarregar((a) => a.map((x) => (x.nome === f.name ? { ...x, p } : x))));
+          aplicar(await api.ficheiroRegistar(post.id, dados));
+        } catch (err) {
+          onErro(mensagem(err));
+        } finally {
+          setACarregar((a) => a.filter((x) => x.nome !== f.name));
+        }
+      }
+    } finally {
+      setOcupado(false);
+    }
+  };
+  const tirar = async (id: string, caminho: string) => {
+    onErro(null);
+    setOcupado(true);
+    try {
+      aplicar(await api.ficheiroApagar(id));
+      await apagarDoArmazenamento([caminho]);
+    } catch (err) {
+      onErro(mensagem(err));
+    } finally {
+      setOcupado(false);
+    }
+  };
+  const trocar = async (i: number, j: number) => {
+    const ordem = lista.map((f) => f.id);
+    [ordem[i], ordem[j]] = [ordem[j], ordem[i]];
+    setOcupado(true);
+    try {
+      aplicar(await api.ficheirosOrdenar(post.id, ordem));
+    } catch (err) {
+      onErro(mensagem(err));
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  return (
+    <div>
+      <p className="field-label">Imagens e vídeo</p>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+        {lista.map((f, i) => {
+          const url = ficheiroPublico(f.caminho);
+          return (
+            <figure key={f.id} className="group relative aspect-square overflow-hidden rounded-xl border border-line bg-divider">
+              {f.tipo === "video"
+                ? <video src={`${url}#t=0.1`} controls playsInline preload="metadata" className="h-full w-full object-cover" />
+                // eslint-disable-next-line @next/next/no-img-element
+                : <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Ficheiro ${i + 1}`} loading="lazy" className="h-full w-full object-cover" /></a>}
+              {lista.length > 1 && <span className="absolute top-1 left-1 rounded-md bg-black/65 px-1.5 text-[11px] font-bold text-white tabular-nums">{i + 1}</span>}
+              {!trancado && (
+                <figcaption className="absolute inset-x-1 bottom-1 flex justify-between gap-1">
+                  <span className="flex gap-1">
+                    {i > 0 && <button type="button" disabled={ocupado} onClick={() => trocar(i, i - 1)} aria-label="Mover para antes" className="rounded-md bg-black/65 p-1.5 text-white"><ArrowLeft size={14} aria-hidden /></button>}
+                    {i < lista.length - 1 && <button type="button" disabled={ocupado} onClick={() => trocar(i, i + 1)} aria-label="Mover para depois" className="rounded-md bg-black/65 p-1.5 text-white"><ArrowRight size={14} aria-hidden /></button>}
+                  </span>
+                  <button type="button" disabled={ocupado} onClick={() => tirar(f.id, f.caminho)} aria-label="Tirar este ficheiro" className="rounded-md bg-black/65 p-1.5 text-white"><Trash2 size={14} aria-hidden /></button>
+                </figcaption>
+              )}
+            </figure>
+          );
+        })}
+        {aCarregar.map((a) => (
+          <div key={a.nome} className="flex aspect-square flex-col items-center justify-center gap-2 rounded-xl border border-line bg-divider p-2 text-center" role="status">
+            <span className="text-xs font-semibold text-muted">A carregar… {Math.round(a.p * 100)}%</span>
+            <span className="h-1.5 w-full overflow-hidden rounded-full bg-line"><span className="block h-full bg-accent transition-all" style={{ width: `${Math.round(a.p * 100)}%` }} /></span>
+          </div>
+        ))}
+        {!trancado && lista.length + aCarregar.length < 20 && (
+          <button type="button" disabled={ocupado} onClick={() => entrada.current?.click()}
+            className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-line text-sm font-semibold text-muted hover:border-muted disabled:opacity-60">
+            <ImagePlus size={22} aria-hidden />Carregar
+          </button>
+        )}
+      </div>
+      {lista.length === 0 && aCarregar.length === 0 && trancado && <p className="text-sm text-muted">Sem ficheiros.</p>}
+      <input ref={entrada} type="file" accept={ACEITA} multiple hidden onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; if (fs.length) void carregar(fs); }} />
+      {!trancado && <p className="hint">Carregue o post já feito: imagens (JPEG, PNG) ou vídeo (MP4, MOV até 300 MB). Várias imagens fazem um carrossel.</p>}
+    </div>
+  );
+}
+
+function Publicacoes({ post, onFeita }: { post: TPost; onFeita: (y: Publicacao) => void }) {
+  if (!post.publicacoes.length) return null;
+  return (
+    <ul className="divide-y divide-line rounded-xl border border-line">
+      {post.publicacoes.map((y) => (
+        <li key={y.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3.5 py-3">
+          <div className="min-w-0">
+            <p className="text-[15px] font-semibold">{REDE[y.rede]}</p>
+            <p className="text-xs text-muted">
+              {y.estado === "publicada" ? `Publicada${y.publicada_em ? ` ${quando(y.publicada_em)}` : ""}`
+                : y.modo === "auto" ? `Sai sozinha${y.canal ? ` por ${y.canal.nome}` : ""}${y.para && y.estado === "agendada" ? ` · ${quando(y.para)}` : ""}`
+                : "Publica-se à mão"}
+            </p>
+            {y.estado === "falhou" && y.erro && <p className="mt-1 flex gap-1.5 text-sm font-medium text-danger"><CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden />{y.erro}</p>}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {y.estado === "publicada" && y.link && <a className="btn btn-ghost btn-sm" href={y.link} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden />Ver</a>}
+            {y.estado === "publicada" && !y.link && <span className="pill bg-success-soft text-success">Publicada</span>}
+            {(y.estado === "a_enviar" || y.estado === "a_confirmar") && <span className="pill bg-accent-soft text-accent-text" role="status">{ESTADO_PUBLICACAO[y.estado]}</span>}
+            {(y.estado === "agendada" || y.estado === "falhou") && post.estado === "pronto" && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => onFeita(y)}>Já publiquei</button>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function MarcarFeita({ publicacao, onFeito }: { publicacao: Publicacao; onFeito: (p: TPost) => void }) {
+  const [link, setLink] = useState("");
+  const { ocupado, erro, fazer } = useAccao();
+  return (
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void fazer(async () => onFeito(await api.publicacaoFeita(publicacao.id, link.trim() || null))); }}>
+      <div>
+        <label className="field-label" htmlFor="f-link">Link da publicação (opcional)</label>
+        <input id="f-link" className="field" type="url" inputMode="url" placeholder="https://…" value={link} onChange={(e) => setLink(e.target.value)} />
+        <p className="hint">Fica guardado no post e o cliente pode abri-lo no link dele.</p>
+      </div>
+      <Erro texto={erro} />
+      <button type="submit" className="btn btn-primary w-full" disabled={ocupado}>{ocupado ? "A guardar…" : "Marcar como publicada"}</button>
+    </form>
+  );
+}
+
+function NotaCurta({ rotulo, exemplo, botao, onConfirmar, ocupado, erro }: { rotulo: string; exemplo: string; botao: string; onConfirmar: (t: string) => void; ocupado: boolean; erro: string | null }) {
+  const [t, setT] = useState("");
+  return (
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onConfirmar(t.trim()); }}>
+      <div>
+        <label className="field-label" htmlFor="n-texto">{rotulo}</label>
+        <input id="n-texto" className="field" value={t} maxLength={300} placeholder={exemplo} onChange={(e) => setT(e.target.value)} autoFocus />
+        <p className="hint">Fica no histórico do post, com o seu nome.</p>
+      </div>
+      <Erro texto={erro} />
+      <button type="submit" className="btn btn-primary w-full" disabled={ocupado}>{ocupado ? "Um momento…" : botao}</button>
+    </form>
+  );
+}
+
+function Legendas({ post, campos, onEscolher }: { post: TPost; campos: Campos; onEscolher: (t: string) => void }) {
+  const [pedido, setPedido] = useState("");
+  const [legendas, setLegendas] = useState<string[] | null>(null);
+  const { ocupado, erro, fazer } = useAccao();
+  const pedir = () => fazer(async () => {
+    const r = await api.iaLegendas({ marca: post.marca_id, titulo: campos.titulo, legenda: campos.legenda || null, formato: campos.formato, redes: campos.redes, pedido: pedido.trim() || null });
+    setLegendas(r.legendas);
+  });
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted">O BOSS AI escreve com o tom e o público que estão na ficha do cliente. Escolha uma e mude o que quiser: nada é enviado sem si.</p>
+      <div>
+        <label className="field-label" htmlFor="ia-pedido">Algum pedido? (opcional)</label>
+        <input id="ia-pedido" className="field" value={pedido} maxLength={300} placeholder="Por exemplo: mais curta, com o preço de 2500 Kz" onChange={(e) => setPedido(e.target.value)} />
+      </div>
+      <Erro texto={erro} />
+      <button type="button" className="btn btn-primary w-full" disabled={ocupado} onClick={pedir}>
+        <Sparkles size={16} aria-hidden />{ocupado ? "A escrever…" : legendas ? "Escrever outras" : campos.legenda.trim() ? "Melhorar a minha legenda" : "Escrever legendas"}
+      </button>
+      {legendas?.map((t, i) => (
+        <div key={i} className="rounded-xl border border-line p-3.5">
+          <p className="text-[15px] whitespace-pre-wrap">{t}</p>
+          <button type="button" className="btn btn-ghost btn-sm mt-3" onClick={() => onEscolher(t)}>Usar esta</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const QUEM: Record<string, string> = { cliente: "cliente", sistema: "", agencia: "" };
+const ACCAO: Record<string, string> = {
+  criado: "criou o post",
+  pedido: "enviou ao cliente para aprovar",
+  retirado: "trouxe de volta para mudar",
+  aprovado: "aprovou",
+  alteracao: "pediu uma alteração",
+  pronto: "marcou como pronto a publicar",
+  reaberto: "reabriu o post",
+  publicado: "publicou",
+  falhou: "não conseguiu publicar",
+  nota: "deixou uma nota",
+};
+
+function Historico({ post, aplicar }: { post: TPost; aplicar: (p: TPost) => void }) {
+  const [nota, setNota] = useState("");
+  const { ocupado, erro, fazer } = useAccao();
+  return (
+    <section className="card p-4 sm:p-5">
+      <h2 className="font-display text-base font-bold">Histórico</h2>
+      <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); void fazer(async () => { aplicar(await api.postNota(post.id, nota.trim())); setNota(""); }); }}>
+        <input aria-label="Escrever uma nota" className="field" value={nota} maxLength={2000} placeholder="Deixar uma nota à equipa" onChange={(e) => setNota(e.target.value)} />
+        <button type="submit" className="btn btn-ghost shrink-0" disabled={ocupado || !nota.trim()}>Anotar</button>
+      </form>
+      <Erro texto={erro} />
+      <ol className="mt-3 space-y-3">
+        {post.historico.map((h, i) => (
+          <li key={i} className="text-sm">
+            <p>
+              <strong>{h.quem ?? "BOSS"}</strong> {ACCAO[h.tipo] ?? ""}
+              {QUEM[h.quem_tipo] ? <span className="ml-1.5 rounded bg-divider px-1.5 py-0.5 text-[11px] font-semibold text-muted">{QUEM[h.quem_tipo]}</span> : null}
+              <span className="text-muted"> · {haQuanto(h.quando)}</span>
+            </p>
+            {h.texto && <p className="mt-0.5 whitespace-pre-wrap text-muted">{h.texto}</p>}
+          </li>
+        ))}
+        {post.historico.length === 0 && <li className="text-sm text-muted">Ainda sem movimentos.</li>}
+      </ol>
+      {post.criado_por && <p className="mt-3 text-xs text-muted">Criado por {post.criado_por}, {quando(post.criado_em)}{post.origem && post.origem !== "app" ? ` · ${post.origem === "mcp" ? "por assistente (MCP)" : post.origem}` : ""}.</p>}
+    </section>
+  );
+}

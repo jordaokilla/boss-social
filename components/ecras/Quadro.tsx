@@ -1,0 +1,210 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { api } from "@/lib/api";
+import { COLUNAS, ESTADO, diaCurto, diaDe, hojeEmLuanda, somaDias } from "@/lib/formato";
+import type { Estado, PostResumo } from "@/lib/tipos";
+import { CartaoPost } from "@/components/CartaoPost";
+import { ErroDeCarga, useCarga } from "@/components/comum";
+import { Carregar, Moldura } from "@/components/Moldura";
+import { NovoPost } from "@/components/NovoPost";
+
+export function Quadro() {
+  return <Moldura>{() => <Conteudo />}</Moldura>;
+}
+
+const VAZIO: Record<Estado, string> = {
+  ideia: "Sem ideias guardadas.",
+  preparar: "Nada a preparar.",
+  aprovacao: "Nenhum post à espera do cliente.",
+  pronto: "Nenhum post pronto a publicar.",
+  publicado: "Ainda nada publicado nos últimos 30 dias.",
+};
+
+function Conteudo() {
+  const [vista, setVista] = useState<"quadro" | "calendario">("quadro");
+  const [coluna, setColuna] = useState<Estado>("preparar");
+  const [marca, setMarca] = useState("");
+  const [novo, setNovo] = useState<{ data: string | null } | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const c = q.get("c") as Estado | null;
+    const m = q.get("m");
+    const v = q.get("v");
+    setTimeout(() => {
+      if (c && c in ESTADO) setColuna(c);
+      if (m) setMarca(m);
+      if (v === "calendario") setVista("calendario");
+    }, 0);
+  }, []);
+  const { dados: marcas } = useCarga(() => api.marcas(), []);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="h-title">Posts</h1>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => setNovo({ data: null })}><Plus size={16} aria-hidden />Novo post</button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="tablist" aria-label="Vista" className="grid grid-cols-2 gap-1 rounded-xl bg-divider p-1">
+          {([["quadro", "Quadro"], ["calendario", "Calendário"]] as const).map(([v, nome]) => (
+            <button key={v} type="button" role="tab" aria-selected={vista === v} onClick={() => setVista(v)}
+              className={`min-h-9 rounded-lg px-3.5 text-sm font-semibold ${vista === v ? "bg-surface text-ink shadow-sm" : "text-muted"}`}>{nome}</button>
+          ))}
+        </div>
+        {marcas && marcas.length > 1 && (
+          <select aria-label="Cliente" className="field min-h-11 w-auto max-w-[60vw] py-1.5 text-sm" value={marca} onChange={(e) => setMarca(e.target.value)}>
+            <option value="">Todos os clientes</option>
+            {marcas.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+          </select>
+        )}
+      </div>
+      {vista === "quadro"
+        ? <Colunas marca={marca} coluna={coluna} onColuna={setColuna} />
+        : <Calendario marca={marca} onNovo={(data) => setNovo({ data })} />}
+      <NovoPost aberta={!!novo} onFechar={() => setNovo(null)} marca={marca || null} data={novo?.data ?? null} />
+    </div>
+  );
+}
+
+function Colunas({ marca, coluna, onColuna }: { marca: string; coluna: Estado; onColuna: (c: Estado) => void }) {
+  const { dados, erro, recarregar } = useCarga(() => api.posts({ marca: marca || null }), [marca]);
+  const por = useMemo(() => {
+    const m: Record<Estado, PostResumo[]> = { ideia: [], preparar: [], aprovacao: [], pronto: [], publicado: [] };
+    for (const p of dados ?? []) m[p.estado].push(p);
+    m.publicado.sort((a, b) => (b.publicado_em ?? "").localeCompare(a.publicado_em ?? ""));
+    return m;
+  }, [dados]);
+  if (erro && !dados) return <ErroDeCarga erro={erro} onTentar={recarregar} />;
+  if (!dados) return <Carregar />;
+  const publicados = coluna === "publicado";
+  const lista = (c: Estado) => (
+    por[c].length
+      ? <div className="space-y-2.5">{por[c].map((p) => <CartaoPost key={p.id} post={p} comMarca={!marca} />)}</div>
+      : <p className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-sm text-muted">{VAZIO[c]}</p>
+  );
+  return (
+    <>
+      {/* No telemóvel vê-se uma coluna de cada vez; no computador, as quatro lado a lado. */}
+      <div role="tablist" aria-label="Estado" className="flex gap-1.5 overflow-x-auto pb-1">
+        {[...COLUNAS, "publicado" as Estado].map((c) => {
+          const emCurso = c !== "publicado";
+          const activo = coluna === c;
+          return (
+            <button key={c} type="button" role="tab" aria-selected={activo} onClick={() => onColuna(c)}
+              className={`tab ${activo ? "tab-on" : ""} ${emCurso ? "lg:hidden" : ""}`}>
+              {ESTADO[c]} <span className="ml-1.5 tabular-nums opacity-70">{por[c].length}</span>
+            </button>
+          );
+        })}
+        <button type="button" role="tab" aria-selected={!publicados} onClick={() => onColuna("preparar")} className={`tab hidden lg:inline-flex ${!publicados ? "tab-on" : ""}`}>Em curso</button>
+      </div>
+      {publicados ? (
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{por.publicado.length ? por.publicado.map((p) => <CartaoPost key={p.id} post={p} comMarca={!marca} />) : <p className="text-sm text-muted">{VAZIO.publicado}</p>}</div>
+      ) : (
+        <>
+          <div className="lg:hidden">{lista(coluna)}</div>
+          <div className="hidden gap-3 lg:grid lg:grid-cols-4">
+            {COLUNAS.map((c) => (
+              <section key={c} aria-label={ESTADO[c]} className="min-w-0 rounded-2xl bg-divider/60 p-2.5">
+                <h2 className="mb-2.5 flex items-center justify-between px-1 font-display text-sm font-bold">
+                  {ESTADO[c]} <span className="tabular-nums text-muted">{por[c].length}</span>
+                </h2>
+                {lista(c)}
+              </section>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+const COR: Record<Estado, string> = {
+  ideia: "bg-divider text-muted",
+  preparar: "bg-divider text-ink",
+  aprovacao: "bg-accent-soft text-accent-text",
+  pronto: "bg-success-soft text-success",
+  publicado: "bg-strong text-on-strong",
+};
+
+function Calendario({ marca, onNovo }: { marca: string; onNovo: (data: string) => void }) {
+  const hoje = hojeEmLuanda();
+  const [mes, setMes] = useState(hoje.slice(0, 7));
+  const [ano, m] = mes.split("-").map(Number);
+  const primeiro = `${mes}-01`;
+  const dias = new Date(Date.UTC(ano, m, 0)).getUTCDate();
+  const ultimo = `${mes}-${String(dias).padStart(2, "0")}`;
+  const { dados, erro, recarregar } = useCarga(() => api.posts({ marca: marca || null, de: primeiro, ate: ultimo }), [marca, mes]);
+  const mudar = (n: number) => {
+    const d = new Date(Date.UTC(ano, m - 1 + n, 1));
+    setMes(d.toISOString().slice(0, 7));
+  };
+  const porDia = useMemo(() => {
+    const r = new Map<string, PostResumo[]>();
+    for (const p of dados ?? []) if (p.data) r.set(diaDe(p.data), [...(r.get(diaDe(p.data)) ?? []), p]);
+    return r;
+  }, [dados]);
+  // A semana começa à segunda-feira.
+  const antes = (new Date(`${primeiro}T12:00:00Z`).getUTCDay() + 6) % 7;
+  const celulas = Array.from({ length: antes + dias }, (_, i) => (i < antes ? null : somaDias(primeiro, i - antes)));
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => mudar(-1)} aria-label="Mês anterior"><ChevronLeft size={18} aria-hidden /></button>
+        <h2 className="font-display text-base font-bold">{MESES[m - 1]} de {ano}</h2>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => mudar(1)} aria-label="Mês seguinte"><ChevronRight size={18} aria-hidden /></button>
+      </div>
+      {erro && !dados ? <ErroDeCarga erro={erro} onTentar={recarregar} /> : !dados ? <Carregar /> : (
+        <>
+          {/* Telemóvel: os dias com posts, em lista. */}
+          <div className="space-y-3 md:hidden">
+            {[...porDia.keys()].sort().map((dia) => (
+              <section key={dia} className="space-y-2">
+                <h3 className={`text-sm font-bold ${dia === hoje ? "text-accent-text" : ""}`}>{dia === hoje ? "Hoje · " : ""}{diaCurto(dia)}</h3>
+                {porDia.get(dia)!.map((p) => <CartaoPost key={p.id} post={p} comEstado comMarca={!marca} />)}
+              </section>
+            ))}
+            {porDia.size === 0 && <p className="card p-5 text-center text-[15px] text-muted">Nenhum post com data neste mês.</p>}
+          </div>
+          {/* Computador: a grelha do mês. */}
+          <div className="hidden md:block">
+            <div className="grid grid-cols-7 gap-px text-center text-xs font-semibold text-muted">
+              {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((d) => <div key={d} className="pb-1.5">{d}</div>)}
+            </div>
+            <div className="grid grid-cols-7 gap-px overflow-hidden rounded-2xl border border-line bg-line">
+              {celulas.map((dia, i) => (
+                <div key={dia ?? `v${i}`} className={`group min-h-28 p-1.5 ${dia ? "bg-surface" : "bg-bg"}`}>
+                  {dia && (
+                    <>
+                      <div className="mb-1 flex items-center justify-between">
+                        <span className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-bold tabular-nums ${dia === hoje ? "bg-accent text-on-accent" : "text-muted"}`}>{Number(dia.slice(8))}</span>
+                        <button type="button" onClick={() => onNovo(`${dia}T11:00:00.000Z`)} aria-label={`Novo post a ${diaCurto(dia)}`}
+                          className="rounded-md p-1 text-muted opacity-0 transition group-hover:opacity-100 hover:bg-divider focus-visible:opacity-100"><Plus size={14} aria-hidden /></button>
+                      </div>
+                      <div className="space-y-1">
+                        {(porDia.get(dia) ?? []).map((p) => (
+                          <Link key={p.id} href={`/post?p=${p.id}`} title={`${p.marca?.nome ?? ""} · ${ESTADO[p.estado]}`}
+                            className={`flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] leading-tight font-semibold ${COR[p.estado]}`}>
+                            <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: p.marca?.cor ?? "currentColor" }} />
+                            <span className="truncate">{p.titulo}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+              {(Object.keys(ESTADO) as Estado[]).map((e) => <span key={e} className="inline-flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-sm ${COR[e]}`} />{ESTADO[e]}</span>)}
+            </p>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

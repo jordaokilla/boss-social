@@ -1,0 +1,37 @@
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+## BOSS Social
+
+- Aplicação do módulo BOSS Social, em `social.boss.ao`. Quem usa é uma agência (ou um gestor de redes sociais): tem
+  clientes, e cada cliente tem a sua marca, os seus posts e o seu link de aprovação. Segue as outras aplicações do
+  BOSS: os mesmos estilos (`app/globals.css`), a mesma `Moldura` e a mesma `Folha`.
+- Os dados vêm só das funções do esquema `social` (`lib/api.ts`; formas em `lib/tipos.ts`). As migrações estão no
+  repositório `appbossao` (`supabase/migrations/*_social*.sql`). Nenhuma tabela se lê directamente.
+- Papéis: gestor (o dono e os gestores da empresa são sempre gestor) e criador. Só o gestor liga contas, mexe na
+  equipa, troca o link de um cliente e arquiva clientes.
+- Um post anda por `ideia › preparar › aprovacao › pronto › publicado`. Com «o cliente aprova» ligado na marca, só o
+  cliente (pelo link) ou um gestor o passam a pronto.
+- Aprovação: página pública `/a?c=<código>` (`components/ecras/Aprovar.tsx`), sem conta nem senha, com um link
+  permanente por cliente que mostra todos os posts à espera. Chama as funções com a chave pública e sem sessão
+  (`cliente.*` em `lib/api.ts`). É a pessoa da agência que envia o link do seu próprio WhatsApp ou e-mail
+  (`components/PartilharLink.tsx`): o BOSS não envia mensagens a ninguém.
+- Publicação: à mão («Já publiquei», com o link) ou sozinha, por uma conta ligada (Buffer, ou Facebook e Instagram
+  directos). As chaves e os tokens ficam no Vault da base e só a função `social-publicar` (appbossao) os lê: nenhum
+  ecrã nem resposta os devolve. Uma conta ligada só publica depois de escolhida na ficha do cliente (separador
+  «Redes»). A ligação directa à Meta só aparece quando a função tem `META_APP_ID` e `META_APP_SECRET`.
+- Ficheiros: balde público `social`, em `<empresa>/<post>/<nome>` (logótipos em `<empresa>/marcas/<nome>`); as imagens
+  são convertidas para JPEG no navegador (`lib/ficheiros.ts`), porque o Instagram só aceita JPEG.
+- BOSS AI (`social-ia`, appbossao): propõe ideias e legendas com a ficha da marca. Não grava nem envia nada: a pessoa
+  escolhe e guarda. Para o modelo segue só a marca e os títulos dos últimos posts, sem o contacto do cliente.
+- Português de Angola formal, com palavras simples.
+- As provas da base correm em `base-de-testes/provas_*.mjs`, contra a base de testes, com as contas de
+  `01_dados_agencia.sql` (a senha vem da variável `SENHA`, nunca fica no repositório). `dados_de_exemplo.mjs` arquiva o
+  que as provas deixaram e cria três clientes com posts em todos os estados, para ver os ecrãs.

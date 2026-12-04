@@ -1,0 +1,219 @@
+// Tipos do BOSS Social, como vêm das funções do esquema `social` (migrações 20270221… a 20270224… do appbossao).
+
+export type Papel = "gestor" | "criador";
+export type Rede = "instagram" | "facebook" | "tiktok" | "linkedin" | "youtube" | "x" | "threads" | "pinterest" | "google";
+export type Estado = "ideia" | "preparar" | "aprovacao" | "pronto" | "publicado";
+export type Formato = "imagem" | "carrossel" | "video" | "reel" | "story" | "texto";
+
+export interface Eu {
+  user_id: string;
+  nome: string | null;
+  company_id: string | null;
+  empresa: string | null;
+  gere_empresa: boolean;
+  /** O BOSS Social está ligado nesta empresa (activo ou suspenso pelo plano). */
+  activo: boolean;
+  modulo: "activo" | "suspenso" | "desligado";
+  ja_configurado: boolean;
+  demonstracao: boolean;
+  /** Porque é que o plano não deixa ligar o módulo (nulo quando deixa). */
+  bloqueio: string | null;
+  papel: Papel | null;
+  agencia: { nome: string } | null;
+  redes: Rede[];
+}
+
+export interface MembroEquipa {
+  user_id: string;
+  nome: string | null;
+  email: string | null;
+  gere_empresa: boolean;
+  papel: Papel | null;
+  activo: boolean;
+}
+
+export interface MarcaResumo {
+  id: string;
+  nome: string;
+  logo: string | null;
+  cor: string | null;
+  redes: Rede[];
+  aprovacao: boolean;
+  activo: boolean;
+}
+
+export interface Marca extends MarcaResumo {
+  cores: string[];
+  letras: string | null;
+  sobre: string | null;
+  tom: string | null;
+  publico: string | null;
+  evitar: string | null;
+  hashtags: string | null;
+  contacto_nome: string | null;
+  contacto_telefone: string | null;
+  contacto_email: string | null;
+  cliente: { id: string; nome: string } | null;
+  criado_em: string;
+  posts: Record<Estado, number>;
+}
+
+export interface ClienteBoss {
+  id: string;
+  nome: string;
+  nif: string | null;
+}
+
+export interface Capa {
+  caminho: string;
+  tipo: "imagem" | "video";
+}
+
+export interface PostResumo {
+  id: string;
+  marca_id: string;
+  marca: { nome: string; logo: string | null; cor: string | null } | null;
+  titulo: string;
+  legenda: string | null;
+  formato: Formato;
+  redes: Rede[];
+  data: string | null;
+  estado: Estado;
+  /** O que o cliente pediu para mudar (enquanto a agência não voltar a enviar). */
+  alteracao: string | null;
+  pedido_em: string | null;
+  aprovado_em: string | null;
+  aprovado_por: string | null;
+  publicado_em: string | null;
+  responsavel: { id: string; nome: string | null } | null;
+  capa: Capa | null;
+  ficheiros: number;
+  actualizado_em: string;
+}
+
+export interface Ficheiro {
+  id: string;
+  caminho: string;
+  tipo: "imagem" | "video";
+  mime: string;
+  tamanho: number;
+  largura: number | null;
+  altura: number | null;
+  duracao: number | null;
+}
+
+export type EstadoPublicacao = "agendada" | "a_enviar" | "a_confirmar" | "publicada" | "falhou";
+
+export interface Publicacao {
+  id: string;
+  rede: Rede;
+  modo: "manual" | "auto";
+  estado: EstadoPublicacao;
+  para: string | null;
+  link: string | null;
+  erro: string | null;
+  publicada_em: string | null;
+  canal: { nome: string; avatar: string | null; tipo: "buffer" | "meta" } | null;
+}
+
+export interface Historico {
+  quando: string;
+  quem: string | null;
+  quem_tipo: "agencia" | "cliente" | "sistema";
+  tipo: string;
+  texto: string | null;
+}
+
+export interface Post extends PostResumo {
+  notas: string | null;
+  origem: string | null;
+  criado_em: string;
+  criado_por: string | null;
+  marca_completa: (MarcaResumo & { hashtags: string | null }) | null;
+  lista_ficheiros: Ficheiro[];
+  publicacoes: Publicacao[];
+  /** As redes do post que se publicam sozinhas (a marca tem canal ligado). */
+  redes_ligadas: Rede[];
+  historico: Historico[];
+}
+
+export interface LinkAprovacao {
+  codigo: string;
+  criado_em: string;
+  visto_em: string | null;
+  a_espera: number;
+  contacto_nome: string | null;
+  contacto_telefone: string | null;
+  contacto_email: string | null;
+}
+
+export interface Novidade {
+  quando: string;
+  tipo: "aprovado" | "alteracao" | string;
+  quem: string | null;
+  texto: string | null;
+  post_id: string;
+  titulo: string;
+  marca: string;
+  estado: Estado;
+}
+
+export interface Canal {
+  id: string;
+  rede: Rede;
+  nome: string;
+  avatar: string | null;
+  activo: boolean;
+  marca_id: string | null;
+  marca: string | null;
+}
+
+export interface Ligacao {
+  id: string;
+  tipo: "buffer" | "meta";
+  nome: string;
+  estado: "activa" | "erro";
+  erro: string | null;
+  expira_em: string | null;
+  criado_em: string;
+  verificado_em: string;
+  canais: Canal[];
+}
+
+export interface Painel {
+  contagem: Record<Exclude<Estado, "publicado">, number>;
+  marcas: number;
+  publicar: { publicacao: string; rede: Rede; para: string; post: PostResumo }[];
+  falhadas: { publicacao: string; rede: Rede; erro: string | null; post: PostResumo }[];
+  alteracoes: PostResumo[];
+  a_espera: PostResumo[];
+  ligacoes_em_erro: number;
+  novidades: Novidade[];
+}
+
+// --- o que o cliente vê no link de aprovação (sem conta)
+
+export interface PostCliente {
+  id: string;
+  legenda: string | null;
+  formato: Formato;
+  redes: Rede[];
+  data: string | null;
+  estado: Estado;
+  alteracao: string | null;
+  pedido_em: string | null;
+  aprovado_em: string | null;
+  aprovado_por: string | null;
+  publicado_em: string | null;
+  ficheiros: { caminho: string; tipo: "imagem" | "video"; largura: number | null; altura: number | null }[];
+}
+
+export interface Aprovacao {
+  agencia: string | null;
+  marca: { nome: string; logo: string | null; cor: string | null };
+  /** Falso quando o plano da agência terminou: o cliente vê, mas não decide. */
+  pode_decidir: boolean;
+  para_aprovar: PostCliente[];
+  em_alteracao: PostCliente[];
+  aprovados: PostCliente[];
+}
