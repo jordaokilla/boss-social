@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { Check, CheckCheck, ChevronLeft, ChevronRight, Hourglass, Lightbulb, Pencil, Plus, type LucideIcon } from "lucide-react";
 import { api } from "@/lib/api";
 import { COLUNAS, ESTADO, diaCurto, diaDe, hojeEmLuanda, somaDias } from "@/lib/formato";
 import type { Estado, PostResumo } from "@/lib/tipos";
@@ -50,7 +50,7 @@ function Conteudo() {
         <div role="tablist" aria-label="Vista" className="grid grid-cols-2 gap-1 rounded-xl bg-divider p-1">
           {([["quadro", "Quadro"], ["calendario", "Calendário"]] as const).map(([v, nome]) => (
             <button key={v} type="button" role="tab" aria-selected={vista === v} onClick={() => setVista(v)}
-              className={`min-h-9 rounded-lg px-3.5 text-sm font-semibold ${vista === v ? "bg-surface text-ink shadow-sm" : "text-muted"}`}>{nome}</button>
+              className={`min-h-11 rounded-lg px-3.5 text-sm font-semibold sm:min-h-9 ${vista === v ? "bg-surface text-ink shadow-sm" : "text-muted"}`}>{nome}</button>
           ))}
         </div>
         {marcas && marcas.length > 1 && (
@@ -88,6 +88,7 @@ function Colunas({ marca, coluna, onColuna }: { marca: string; coluna: Estado; o
     <>
       {/* No telemóvel vê-se uma coluna de cada vez; no computador, as quatro lado a lado. */}
       <div role="tablist" aria-label="Estado" className="flex gap-1.5 overflow-x-auto pb-1">
+        <button type="button" role="tab" aria-selected={!publicados} onClick={() => onColuna("preparar")} className={`tab hidden lg:inline-flex ${!publicados ? "tab-on" : ""}`}>Em curso</button>
         {[...COLUNAS, "publicado" as Estado].map((c) => {
           const emCurso = c !== "publicado";
           const activo = coluna === c;
@@ -98,7 +99,6 @@ function Colunas({ marca, coluna, onColuna }: { marca: string; coluna: Estado; o
             </button>
           );
         })}
-        <button type="button" role="tab" aria-selected={!publicados} onClick={() => onColuna("preparar")} className={`tab hidden lg:inline-flex ${!publicados ? "tab-on" : ""}`}>Em curso</button>
       </div>
       {publicados ? (
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{por.publicado.length ? por.publicado.map((p) => <CartaoPost key={p.id} post={p} comMarca={!marca} />) : <p className="text-sm text-muted">{VAZIO.publicado}</p>}</div>
@@ -122,13 +122,15 @@ function Colunas({ marca, coluna, onColuna }: { marca: string; coluna: Estado; o
 }
 
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+// No calendário o estado lê-se pelo ícone e pelo contorno, não só pela cor.
 const COR: Record<Estado, string> = {
-  ideia: "bg-divider text-muted",
-  preparar: "bg-divider text-ink",
-  aprovacao: "bg-accent-soft text-accent-text",
-  pronto: "bg-success-soft text-success",
-  publicado: "bg-strong text-on-strong",
+  ideia: "border border-dashed border-muted/60 bg-surface text-muted",
+  preparar: "border border-line bg-divider text-ink",
+  aprovacao: "border border-accent/50 bg-accent-soft text-accent-text",
+  pronto: "border border-success/50 bg-success-soft text-success",
+  publicado: "border border-strong bg-strong text-on-strong",
 };
+const ICONE: Record<Estado, LucideIcon> = { ideia: Lightbulb, preparar: Pencil, aprovacao: Hourglass, pronto: Check, publicado: CheckCheck };
 
 function Calendario({ marca, onNovo }: { marca: string; onNovo: (data: string) => void }) {
   const hoje = hojeEmLuanda();
@@ -177,7 +179,7 @@ function Calendario({ marca, onNovo }: { marca: string; onNovo: (data: string) =
             </div>
             <div className="grid grid-cols-7 gap-px overflow-hidden rounded-2xl border border-line bg-line">
               {celulas.map((dia, i) => (
-                <div key={dia ?? `v${i}`} className={`group min-h-28 p-1.5 ${dia ? "bg-surface" : "bg-bg"}`}>
+                <div key={dia ?? `v${i}`} className={`group min-h-28 p-1.5 ${dia ? "bg-surface" : "bg-divider/50"}`}>
                   {dia && (
                     <>
                       <div className="mb-1 flex items-center justify-between">
@@ -186,22 +188,31 @@ function Calendario({ marca, onNovo }: { marca: string; onNovo: (data: string) =
                           className="rounded-md p-1 text-muted opacity-0 transition group-hover:opacity-100 hover:bg-divider focus-visible:opacity-100"><Plus size={14} aria-hidden /></button>
                       </div>
                       <div className="space-y-1">
-                        {(porDia.get(dia) ?? []).map((p) => (
-                          <Link key={p.id} href={`/post?p=${p.id}`} title={`${p.marca?.nome ?? ""} · ${ESTADO[p.estado]}`}
-                            className={`flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] leading-tight font-semibold ${COR[p.estado]}`}>
-                            <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: p.marca?.cor ?? "currentColor" }} />
-                            <span className="truncate">{p.titulo}</span>
-                          </Link>
-                        ))}
+                        {(porDia.get(dia) ?? []).map((p) => {
+                          const Icone = ICONE[p.estado];
+                          return (
+                            <Link key={p.id} href={`/post?p=${p.id}`} title={`${p.marca?.nome ?? ""} · ${ESTADO[p.estado]}`}
+                              className={`flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] leading-tight font-semibold ${COR[p.estado]}`}>
+                              <Icone size={12} className="shrink-0" aria-hidden />
+                              <span className="truncate">{p.titulo}</span>
+                              <span className="sr-only"> · {ESTADO[p.estado]}</span>
+                              <span aria-hidden className="ml-auto h-2 w-2 shrink-0 rounded-full ring-1 ring-surface" style={{ background: p.marca?.cor ?? "currentColor" }} />
+                            </Link>
+                          );
+                        })}
                       </div>
                     </>
                   )}
                 </div>
               ))}
             </div>
-            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-              {(Object.keys(ESTADO) as Estado[]).map((e) => <span key={e} className="inline-flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-sm ${COR[e]}`} />{ESTADO[e]}</span>)}
-            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
+              {(Object.keys(ESTADO) as Estado[]).map((e) => {
+                const Icone = ICONE[e];
+                return <span key={e} className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-semibold ${COR[e]}`}><Icone size={12} aria-hidden />{ESTADO[e]}</span>;
+              })}
+            </div>
+            <p className="hint">O ponto de cor é o cliente. Os posts sem data não aparecem aqui: estão no quadro.</p>
           </div>
         </>
       )}

@@ -45,7 +45,7 @@ function Conteudo({ eu }: { eu: Eu }) {
                   <p className="truncate font-display text-[15px] font-bold">{m.nome}</p>
                   <p className="mt-0.5 text-sm text-muted">
                     {m.activo
-                      ? [m.posts.preparar + m.posts.ideia > 0 && `${m.posts.preparar + m.posts.ideia} em curso`, m.posts.aprovacao > 0 && `${m.posts.aprovacao} à espera do cliente`, m.posts.pronto > 0 && `${m.posts.pronto} prontos`]
+                      ? [m.posts.preparar + m.posts.ideia > 0 && `${m.posts.preparar + m.posts.ideia} em curso`, m.posts.aprovacao > 0 && `${m.posts.aprovacao} à espera do cliente`, m.posts.pronto > 0 && `${m.posts.pronto} ${m.posts.pronto === 1 ? "pronto" : "prontos"}`]
                           .filter(Boolean).join(" · ") || "Sem posts em curso"
                       : "Arquivado"}
                   </p>
@@ -57,8 +57,8 @@ function Conteudo({ eu }: { eu: Eu }) {
         </ul>
       )}
       {eu.papel === "gestor" && (
-        <label className="flex items-center gap-2 text-sm text-muted">
-          <input type="checkbox" className="h-4 w-4" checked={arquivadas} onChange={(e) => setArquivadas(e.target.checked)} />Mostrar também os arquivados
+        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-muted">
+          <input type="checkbox" className="h-5 w-5" checked={arquivadas} onChange={(e) => setArquivadas(e.target.checked)} />Mostrar também os arquivados
         </label>
       )}
       <Folha aberta={novo} titulo="Novo cliente" onFechar={() => setNovo(false)}>{novo && <Novo eu={eu} />}</Folha>
@@ -73,7 +73,7 @@ export function EscolherRedes({ todas, valor, onMudar }: { todas: Rede[]; valor:
         const on = valor.includes(r);
         return (
           <button key={r} type="button" role="checkbox" aria-checked={on} onClick={() => onMudar(on ? valor.filter((x) => x !== r) : todas.filter((x) => x === r || valor.includes(x)))}
-            className={`min-h-10 rounded-lg border px-3 text-sm font-semibold ${on ? "border-strong bg-strong text-on-strong" : "border-line bg-surface text-muted"}`}>
+            className={`min-h-11 rounded-lg border px-3 text-sm font-semibold ${on ? "border-strong bg-strong text-on-strong" : "border-line bg-surface text-muted"}`}>
             {REDE[r]}
           </button>
         );
@@ -102,7 +102,7 @@ function Novo({ eu }: { eu: Eu }) {
         <input type="checkbox" className="mt-0.5 h-5 w-5" checked={aprovacao} onChange={(e) => setAprovacao(e.target.checked)} />
         <span>
           <span className="block text-[15px] font-semibold">O cliente aprova os posts antes de saírem</span>
-          <span className="block text-sm text-muted">Recebe um link e aprova ou pede alterações, sem conta nem senha.</span>
+          <span className="block text-sm text-muted">Recebe um link e aprova ou pede alterações, sem conta nem palavra-passe.</span>
         </span>
       </label>
       <Erro texto={erro} />

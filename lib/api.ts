@@ -148,6 +148,9 @@ export const api = {
  * O link de aprovação do cliente: sem conta nem sessão (só a chave pública), mesmo que neste navegador esteja
  * alguém da agência com a conta aberta.
  */
+/** Falha de ligação (sem internet, servidor em baixo): vale a pena tentar de novo. */
+export class ErroDeRede extends Error {}
+
 async function semConta<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   let r: Response;
   try {
@@ -157,10 +160,13 @@ async function semConta<T>(fn: string, args: Record<string, unknown>): Promise<T
       body: JSON.stringify(args),
     });
   } catch (err) {
-    throw new Error(mensagem(err));
+    throw new ErroDeRede(mensagem(err));
   }
   const j = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(j?.message && !/JWT|schema|function/i.test(j.message) ? j.message : "Não foi possível abrir. Tente de novo daqui a pouco.");
+  if (!r.ok) {
+    if (j?.message && !/JWT|schema|function/i.test(j.message)) throw new Error(j.message);
+    throw new ErroDeRede("Não foi possível abrir. Tente de novo daqui a pouco.");
+  }
   return j as T;
 }
 

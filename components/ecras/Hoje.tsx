@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { CircleAlert, Plus } from "lucide-react";
+import { ChevronRight, CircleAlert, Plus } from "lucide-react";
 import { api } from "@/lib/api";
-import { COLUNAS, ESTADO, REDE, haQuanto, quando } from "@/lib/formato";
+import { COLUNAS, REDE, estadoContado, haQuanto, jaPassou, quando } from "@/lib/formato";
 import type { Eu, PostResumo, Rede } from "@/lib/tipos";
 import { CartaoPost } from "@/components/CartaoPost";
 import { ErroDeCarga, useCarga } from "@/components/comum";
@@ -51,20 +51,29 @@ function Conteudo({ eu }: { eu: Eu }) {
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          {COLUNAS.map((c) => (
-            <Link key={c} href={`/quadro?c=${c}`} className="card p-3.5 transition hover:border-muted">
-              <p className="font-display text-2xl font-bold tabular-nums">{dados.contagem[c as keyof typeof dados.contagem] ?? 0}</p>
-              <p className="text-sm text-muted">{ESTADO[c]}</p>
-            </Link>
-          ))}
+          {COLUNAS.map((c) => {
+            const n = dados.contagem[c as keyof typeof dados.contagem] ?? 0;
+            return (
+              <Link key={c} href={`/quadro?c=${c}`} className="card flex items-end justify-between gap-2 p-3.5 transition hover:border-muted">
+                <span>
+                  <span className="block font-display text-2xl font-bold tabular-nums">{n}</span>
+                  <span className="block text-sm text-muted">{estadoContado(c, n)}</span>
+                </span>
+                <ChevronRight size={16} className="mb-0.5 shrink-0 text-muted" aria-hidden />
+              </Link>
+            );
+          })}
         </div>
       )}
 
       {dados.ligacoes_em_erro > 0 && (
-        <Link href={eu.papel === "gestor" ? "/gestao" : "/hoje"} className="flex items-start gap-2.5 rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
-          <CircleAlert size={18} className="mt-0.5 shrink-0" aria-hidden />
-          <span>Uma conta ligada deixou de funcionar. {eu.papel === "gestor" ? "Toque para a ligar outra vez em Gestão." : "Peça a um gestor para a ligar outra vez."} Até lá, as redes dessa conta publicam-se à mão.</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger" role="status">
+          <p className="flex min-w-0 flex-1 basis-64 items-start gap-2.5">
+            <CircleAlert size={18} className="mt-0.5 shrink-0" aria-hidden />
+            <span>Uma conta ligada deixou de funcionar. {eu.papel === "gestor" ? "Ligue-a outra vez em Gestão." : "Peça a um gestor para a ligar outra vez."} Até lá, as redes dessa conta publicam-se à mão.</span>
+          </p>
+          {eu.papel === "gestor" && <Link href="/gestao" className="btn btn-ghost btn-sm w-full sm:w-auto">Abrir Gestão</Link>}
+        </div>
       )}
 
       {dados.falhadas.length > 0 && (
@@ -83,7 +92,9 @@ function Conteudo({ eu }: { eu: Eu }) {
           <div className="grid gap-2.5 sm:grid-cols-2">
             {porPost(dados.publicar).map((g) => (
               <CartaoPost key={g.post.id} post={g.post} comRedes={false}
-                extra={<span className="pill bg-success-soft text-success">{g.redes.map((r) => REDE[r]).join(" e ")} · {quando(g.para)}</span>} />
+                extra={jaPassou(g.para)
+                  ? <span className="pill bg-danger-soft text-danger">{g.redes.map((r) => REDE[r]).join(" e ")} · em atraso desde {quando(g.para)}</span>
+                  : <span className="pill bg-success-soft text-success">{g.redes.map((r) => REDE[r]).join(" e ")} · {quando(g.para)}</span>} />
             ))}
           </div>
         </Seccao>

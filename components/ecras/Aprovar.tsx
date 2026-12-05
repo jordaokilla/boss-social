@@ -1,9 +1,9 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import { Check, CheckCheck, MessageSquare } from "lucide-react";
-import { cliente, mensagem } from "@/lib/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, CheckCheck, ChevronLeft, ChevronRight, MessageSquare } from "lucide-react";
+import { ErroDeRede, cliente, mensagem } from "@/lib/api";
 import { ficheiroPublico } from "@/lib/config";
-import { FORMATO, REDE, diaDe, quando } from "@/lib/formato";
+import { FORMATO, REDE, diaDe, jaPassou, quando } from "@/lib/formato";
 import type { Aprovacao, PostCliente } from "@/lib/tipos";
 import { Folha } from "@/components/Folha";
 import { Erro, Logo } from "@/components/comum";
@@ -16,6 +16,7 @@ export function Aprovar() {
   const [codigo, setCodigo] = useState<string | null>(null);
   const [dados, setDados] = useState<Aprovacao | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [deRede, setDeRede] = useState(false);
   const [nome, setNome] = useState("");
   const [tudo, setTudo] = useState(false);
   const [ocupado, setOcupado] = useState(false);
@@ -29,6 +30,7 @@ export function Aprovar() {
       setDados(await cliente.aprovacao(c));
       setErro(null);
     } catch (err) {
+      setDeRede(err instanceof ErroDeRede);
       setErro(mensagem(err));
     }
   }, []);
@@ -46,13 +48,21 @@ export function Aprovar() {
 
   if (erro && !dados) {
     return (
-      <main className="flex min-h-[80vh] items-center justify-center px-4">
-        <div className="card w-full max-w-sm p-6 text-center" role="alert">
-          <h1 className="h-title">Não foi possível abrir</h1>
-          <p className="mt-2 text-[15px] text-muted">{erro}</p>
-          <button type="button" className="btn btn-ghost mt-5 w-full" onClick={carregar}>Tentar de novo</button>
-        </div>
-      </main>
+      <>
+        <header className="border-b border-line bg-surface">
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
+            <p className="font-display text-base font-bold">BOSS Social</p>
+            <BotaoTema />
+          </div>
+        </header>
+        <main className="flex min-h-[70vh] items-center justify-center px-4">
+          <div className="card w-full max-w-sm p-6 text-center" role="alert">
+            <h1 className="h-title">{deRede ? "Não foi possível abrir" : "Este link já não funciona"}</h1>
+            <p className="mt-2 text-[15px] text-muted">{deRede ? erro : "O link pode ter sido trocado ou estar incompleto. Peça um novo à sua agência: é ela que lho envia."}</p>
+            {deRede && <button type="button" className="btn btn-primary mt-5 w-full" onClick={carregar}>Tentar de novo</button>}
+          </div>
+        </main>
+      </>
     );
   }
   if (!dados || !codigo) return <div className="flex min-h-[60vh] items-center justify-center text-sm text-muted" role="status">A carregar…</div>;
@@ -180,7 +190,7 @@ function Cartao({ post, numero = null, total = 0, podeDecidir = false, ocupado =
           {numero ? `Post ${numero} de ${total} · ` : ""}{FORMATO[post.formato]}
           <span className="font-normal text-muted"> · {post.redes.map((r) => REDE[r]).join(", ") || "Sem redes"}</span>
         </p>
-        {post.estado !== "publicado" && <p className="text-sm text-muted">{post.data ? `Sai ${quando(post.data)}` : "Sem data marcada"}</p>}
+        {post.estado !== "publicado" && <p className="text-sm text-muted">{post.data ? `${jaPassou(post.data) ? "Marcado para" : "Sai"} ${quando(post.data)}` : "Sem data marcada"}</p>}
       </div>
 
       <Ficheiros post={post} />
@@ -224,6 +234,7 @@ function Cartao({ post, numero = null, total = 0, podeDecidir = false, ocupado =
 /** As imagens e os vídeos do post: um só ocupa a largura; vários passam-se com o dedo, como um carrossel. */
 function Ficheiros({ post }: { post: PostCliente }) {
   const [actual, setActual] = useState(0);
+  const faixa = useRef<HTMLDivElement>(null);
   const f = post.ficheiros;
   if (f.length === 0) return null;
   const um = (x: PostCliente["ficheiros"][number], i: number) => {
@@ -239,13 +250,25 @@ function Ficheiros({ post }: { post: PostCliente }) {
     );
   };
   if (f.length === 1) return um(f[0], 0);
+  const ir = (i: number) => {
+    const el = faixa.current;
+    if (el) el.scrollTo({ left: Math.max(0, Math.min(f.length - 1, i)) * el.clientWidth, behavior: "smooth" });
+  };
+  const seta = "absolute top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white disabled:hidden";
   return (
     <div>
-      <div className="flex snap-x snap-mandatory overflow-x-auto" tabIndex={0} aria-label={`${f.length} imagens ou vídeos: deslize para ver todos`}
-        onScroll={(e) => setActual(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
-        {f.map(um)}
+      <div className="relative">
+        <div ref={faixa} className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]" tabIndex={0} aria-label={`${f.length} imagens ou vídeos: deslize para ver todos`}
+          onScroll={(e) => setActual(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
+          {f.map(um)}
+        </div>
+        <button type="button" className={`${seta} left-2`} disabled={actual === 0} onClick={() => ir(actual - 1)} aria-label="Ver o anterior"><ChevronLeft size={22} aria-hidden /></button>
+        <button type="button" className={`${seta} right-2`} disabled={actual >= f.length - 1} onClick={() => ir(actual + 1)} aria-label="Ver o seguinte"><ChevronRight size={22} aria-hidden /></button>
       </div>
-      <p className="pt-2 text-center text-xs font-semibold text-muted" aria-live="polite">{Math.min(actual + 1, f.length)} de {f.length} · deslize para ver todos</p>
+      <div className="flex items-center justify-center gap-1.5 pt-2.5" aria-hidden>
+        {f.map((x, i) => <span key={x.caminho} className={`h-2 rounded-full transition-all ${i === actual ? "w-5 bg-accent" : "w-2 bg-line"}`} />)}
+      </div>
+      <p className="pt-1.5 text-center text-xs font-semibold text-muted" aria-live="polite">{Math.min(actual + 1, f.length)} de {f.length} · deslize ou use as setas para ver todos</p>
     </div>
   );
 }

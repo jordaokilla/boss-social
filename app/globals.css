@@ -127,8 +127,11 @@ body {
   .btn-danger {
     @apply border border-danger/40 bg-danger-soft text-danger hover:border-danger;
   }
+  .btn-quiet {
+    @apply min-h-11 font-sans text-sm font-semibold text-muted underline underline-offset-2 hover:text-ink;
+  }
   .btn-sm {
-    @apply min-h-9 rounded-lg px-3 py-1.5 text-[13px];
+    @apply min-h-11 rounded-lg px-3 py-1.5 text-[13px] sm:min-h-9;
   }
   .card {
     @apply rounded-2xl border border-line bg-surface;
@@ -137,7 +140,7 @@ body {
     @apply mb-1.5 block text-sm font-semibold;
   }
   .field {
-    @apply block min-h-12 w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base text-ink placeholder:text-muted/70 focus:border-accent focus:outline-none;
+    @apply block min-h-12 w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base text-ink placeholder:text-muted/70 focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:border-dashed disabled:bg-divider disabled:text-muted;
   }
   .hint {
     @apply mt-1.5 text-xs text-muted;
@@ -146,7 +149,7 @@ body {
     @apply inline-flex items-center gap-1 rounded-full bg-divider px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-muted;
   }
   .tab {
-    @apply inline-flex min-h-10 shrink-0 items-center rounded-lg bg-divider px-3.5 text-sm font-semibold text-muted transition;
+    @apply inline-flex min-h-11 shrink-0 items-center rounded-lg bg-divider px-3.5 text-sm font-semibold text-muted transition sm:min-h-10;
   }
   .tab-on {
     @apply bg-strong text-on-strong;

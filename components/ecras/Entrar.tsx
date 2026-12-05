@@ -83,7 +83,7 @@ export function Entrar() {
           const endereco = quem.includes("@") ? quem : `${quem.toLowerCase()}@interno.local`;
           const { error } = await supabase().auth.signInWithPassword({ email: endereco, password: senha });
           if (error) {
-            setErro(!/invalid/i.test(error.message) ? "Não foi possível entrar. Tente de novo." : "Email, nome de utilizador ou palavra-passe incorrectos.");
+            setErro(!/invalid/i.test(error.message) ? "Não foi possível entrar. Tente de novo." : "E-mail, nome de utilizador ou palavra-passe incorrectos.");
             setOcupado(false);
           }
         }}
@@ -97,7 +97,7 @@ export function Entrar() {
         </div>
         {BASE_DE_TESTES && <p className="rounded-lg bg-divider px-3 py-2 text-xs text-muted">Base de testes: use as contas de teste, não a sua conta real do BOSS.</p>}
         <div>
-          <label className="field-label" htmlFor="e-email">Email ou nome de utilizador</label>
+          <label className="field-label" htmlFor="e-email">E-mail ou nome de utilizador</label>
           <input id="e-email" className="field" type="text" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username"
             value={email} onChange={(e) => setEmail(e.target.value)} required />
         </div>

@@ -22,7 +22,7 @@ export function CartaoPost({ post, comEstado = false, comMarca = true, comRedes 
             </p>
           )}
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-            <span className="inline-flex items-center gap-1"><CalendarDays size={13} aria-hidden />{quando(post.data)}</span>
+            <span className="inline-flex items-center gap-1 whitespace-nowrap"><CalendarDays size={13} aria-hidden />{quando(post.data)}</span>
             {comEstado && <EstadoPill estado={post.estado} />}
           </p>
         </div>

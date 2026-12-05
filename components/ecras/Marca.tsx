@@ -200,7 +200,7 @@ function Ficha({ eu, marca, onGuardada }: { eu: Eu; marca: TMarca; onGuardada: (
                 <input type="color" aria-label={`Cor ${i + 1}`} className="h-9 w-10 cursor-pointer rounded-md border-0 bg-transparent p-0" value={HEX.test(cor) ? cor : "#000000"}
                   onChange={(e) => muda("cores", c.cores.map((x, j) => (j === i ? e.target.value.toUpperCase() : x)))} />
                 <span className="w-[4.6rem] font-mono text-xs uppercase">{cor}</span>
-                <button type="button" aria-label={`Tirar a cor ${i + 1}`} className="rounded-md p-1 text-muted hover:text-ink" onClick={() => muda("cores", c.cores.filter((_, j) => j !== i))}><X size={15} aria-hidden /></button>
+                <button type="button" aria-label={`Tirar a cor ${i + 1}`} className="flex h-11 w-11 items-center justify-center rounded-md text-muted hover:bg-divider hover:text-ink sm:h-9 sm:w-9" onClick={() => muda("cores", c.cores.filter((_, j) => j !== i))}><X size={15} aria-hidden /></button>
               </span>
             ))}
             {c.cores.length < 6 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => muda("cores", [...c.cores, "#F5A623"])}><Plus size={15} aria-hidden />Cor</button>}
@@ -224,7 +224,7 @@ function Ficha({ eu, marca, onGuardada }: { eu: Eu; marca: TMarca; onGuardada: (
         {texto("evitar", "O que nunca dizer", "Por exemplo: não falar de preços dos concorrentes.")}
         <div>
           <label className="field-label" htmlFor="f-hashtags">Hashtags de sempre</label>
-          <input id="f-hashtags" className="field" value={c.hashtags} maxLength={500} placeholder="#docelar #luanda" onChange={(e) => muda("hashtags", e.target.value)} />
+          <textarea id="f-hashtags" className="field min-h-20" value={c.hashtags} maxLength={500} placeholder="#docelar #luanda" onChange={(e) => muda("hashtags", e.target.value)} />
         </div>
       </section>
 
@@ -304,14 +304,14 @@ function Aprovacao({ eu, marca }: { eu: Eu; marca: TMarca }) {
     <div className="space-y-4">
       <section className="card space-y-3 p-4 sm:p-5">
         <div>
-          <h2 className="font-display text-base font-bold">Link de aprovação</h2>
+          <h2 className="font-display text-base font-bold">{marca.aprovacao ? "Link de aprovação" : "Link para o cliente ver"}</h2>
           <p className="text-sm text-muted">
             {marca.aprovacao
               ? link.a_espera > 0 ? `${link.a_espera} ${link.a_espera === 1 ? "post está" : "posts estão"} à espera deste cliente.` : "Neste momento não há posts à espera deste cliente."
-              : "Este cliente não aprova os posts. O link serve só para ele ver o que está pronto e o que já saiu."}
+              : "Este cliente não aprova os posts: o link serve só para ele ver o que está pronto e o que já saiu. Para passar a aprovar, ligue «O cliente aprova os posts» no separador «Marca»."}
           </p>
         </div>
-        <PartilharLink link={link} marca={marca.nome} />
+        <PartilharLink link={link} marca={marca.nome} aprova={marca.aprovacao} />
       </section>
       {eu.papel === "gestor" && (
         <section className="card space-y-2 p-4 sm:p-5">
@@ -357,7 +357,7 @@ function RedesDaMarca({ eu, marca }: { eu: Eu; marca: TMarca }) {
                 <p className="text-xs text-muted">{actual ? `Sai sozinha por ${actual.nome}${actual.emErro ? " (a conta está em erro: publica-se à mão)" : ""}` : "Publica-se à mão"}</p>
               </div>
               {gestor && desta.length > 0 && (
-                <select aria-label={`Conta do ${REDE[r]}`} className="field min-h-10 w-auto max-w-full py-1.5 text-sm" disabled={accao.ocupado} value={actual?.id ?? ""}
+                <select aria-label={`Conta do ${REDE[r]}`} className="field min-h-11 w-full py-1.5 text-sm sm:w-72" disabled={accao.ocupado} value={actual?.id ?? ""}
                   onChange={(e) => accao.fazer(async () => {
                     const escolhido = e.target.value;
                     setDados(escolhido ? await api.canalAtribuir(escolhido, marca.id) : actual ? await api.canalAtribuir(actual.id, null) : ligacoes);

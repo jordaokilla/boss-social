@@ -10,6 +10,18 @@ export const ESTADO: Record<Estado, string> = {
   publicado: "Publicado",
 };
 
+/** O nome do estado para uma contagem: «1 ideia», «2 ideias», «1 pronto a publicar», «3 prontos a publicar». */
+export function estadoContado(estado: Estado, n: number): string {
+  const um = n === 1;
+  switch (estado) {
+    case "ideia": return um ? "Ideia" : "Ideias";
+    case "preparar": return "A preparar";
+    case "aprovacao": return "À espera do cliente";
+    case "pronto": return um ? "Pronto a publicar" : "Prontos a publicar";
+    default: return um ? "Publicado" : "Publicados";
+  }
+}
+
 /** As colunas do quadro, pela ordem do trabalho. */
 export const COLUNAS: Estado[] = ["ideia", "preparar", "aprovacao", "pronto"];
 
@@ -78,6 +90,11 @@ export function quando(instante: string | null | undefined): string {
   if (dia === somaDias(hoje, -1)) return `ontem, ${hora}`;
   const data = new Intl.DateTimeFormat("pt-PT", { day: "numeric", month: "long", timeZone: LUANDA }).format(d);
   return `${data}, ${hora}`;
+}
+
+/** Verdadeiro quando o instante já ficou para trás. */
+export function jaPassou(instante: string | null | undefined): boolean {
+  return !!instante && new Date(instante).getTime() < Date.now();
 }
 
 /** «há 3 horas», «há 2 dias». */

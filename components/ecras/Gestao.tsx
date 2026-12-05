@@ -73,7 +73,7 @@ function Equipa({ eu }: { eu: Eu }) {
               {m.gere_empresa ? (
                 <span className="pill bg-divider text-ink">Gestor · gere a empresa</span>
               ) : (
-                <select aria-label={`Papel de ${m.nome ?? m.email ?? "esta pessoa"}`} className="field min-h-10 w-auto py-1.5 text-sm" disabled={accao.ocupado} value={m.papel ?? ""}
+                <select aria-label={`Papel de ${m.nome ?? m.email ?? "esta pessoa"}`} className="field min-h-11 w-auto py-1.5 text-sm" disabled={accao.ocupado} value={m.papel ?? ""}
                   onChange={(e) => accao.fazer(async () => setDados(await api.equipaDefinir(m.user_id, (e.target.value || null) as Papel | null)))}>
                   <option value="">Sem acesso</option>
                   <option value="criador">{PAPEL.criador}</option>
@@ -123,21 +123,17 @@ function Contas() {
         <ul className="space-y-3">
           {dados.map((l) => {
             const activos = l.canais.filter((c) => c.activo);
+            const tipo = l.tipo === "buffer" ? "Buffer" : "Facebook e Instagram";
             return (
               <li key={l.id} className="rounded-xl border border-line">
                 <div className="flex flex-wrap items-start justify-between gap-2 px-3.5 py-3">
                   <div className="min-w-0">
                     <p className="text-[15px] font-semibold">{l.nome}</p>
                     <p className="text-xs text-muted">
-                      {l.tipo === "buffer" ? "Buffer" : "Facebook e Instagram"} · conferida {haQuanto(l.verificado_em)}
+                      {l.nome.toLowerCase().includes(tipo.toLowerCase()) ? "Conferida" : `${tipo} · conferida`} {haQuanto(l.verificado_em)}
                     </p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <span className={`pill ${l.estado === "activa" ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}`}>{l.estado === "activa" ? "Activa" : "Em erro"}</span>
-                    <button type="button" className="btn btn-ghost btn-sm" disabled={accao.ocupado} aria-label={`Actualizar ${l.nome}`} title="Voltar a ler as contas"
-                      onClick={() => accao.fazer(async () => recebe(await api.ligacaoActualizar(l.id)))}><RefreshCw size={15} aria-hidden /></button>
-                    <button type="button" className="btn btn-ghost btn-sm" disabled={accao.ocupado} aria-label={`Desligar ${l.nome}`} title="Desligar" onClick={() => setApagar(l)}><Trash2 size={15} aria-hidden /></button>
-                  </div>
+                  <span className={`pill shrink-0 ${l.estado === "activa" ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}`}>{l.estado === "activa" ? "Activa" : "Em erro"}</span>
                 </div>
                 {l.estado === "erro" && (
                   <p className="border-t border-line bg-danger-soft px-3.5 py-2.5 text-sm text-danger">
@@ -153,6 +149,11 @@ function Contas() {
                     </li>
                   ))}
                 </ul>
+                <div className="flex flex-wrap justify-between gap-3 border-t border-line px-3.5 py-2.5">
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={accao.ocupado} aria-label={`Conferir ${l.nome}`} title="Voltar a ler as contas desta ligação"
+                    onClick={() => accao.fazer(async () => recebe(await api.ligacaoActualizar(l.id)))}><RefreshCw size={15} aria-hidden />{l.estado === "erro" ? "Tentar de novo" : "Conferir"}</button>
+                  <button type="button" className="btn btn-danger btn-sm" disabled={accao.ocupado} aria-label={`Desligar ${l.nome}`} onClick={() => setApagar(l)}><Trash2 size={15} aria-hidden />Desligar</button>
+                </div>
               </li>
             );
           })}
@@ -218,7 +219,7 @@ function LigarBuffer({ onFeito }: { onFeito: (r: { ligacoes: Ligacao[]; ignorado
       </ol>
       <div>
         <label className="field-label" htmlFor="b-chave">Chave do Buffer</label>
-        <CampoSenha id="b-chave" value={chave} onChange={setChave} autoComplete="off" />
+        <CampoSenha id="b-chave" value={chave} onChange={setChave} autoComplete="off" oQue="a chave" />
         <p className="hint">Fica guardada cifrada e nunca mais é mostrada, nem a si.</p>
       </div>
       <Erro texto={erro} />

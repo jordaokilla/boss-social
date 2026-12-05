@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ChevronLeft, CircleAlert, Download, ExternalLink, ImagePlus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronLeft, CircleAlert, Download, ExternalLink, ImagePlus, Sparkles, Trash2 } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { ficheiroPublico } from "@/lib/config";
 import { ACEITA, apagarDoArmazenamento, carregarParaPost } from "@/lib/ficheiros";
-import { ESTADO_PUBLICACAO, FORMATO, REDE, doCampoData, haQuanto, paraCampoData, quando } from "@/lib/formato";
+import { ESTADO_PUBLICACAO, FORMATO, REDE, doCampoData, haQuanto, jaPassou, paraCampoData, quando } from "@/lib/formato";
 import type { Eu, Formato, LinkAprovacao, Post as TPost, Publicacao, Rede } from "@/lib/tipos";
 import { Folha } from "@/components/Folha";
 import { Erro, ErroDeCarga, EstadoPill, Logo, useAccao } from "@/components/comum";
@@ -61,6 +61,12 @@ function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost
   const [feita, setFeita] = useState<Publicacao | null>(null);
   const [apagar, setApagar] = useState(false);
   const [porOutroMeio, setPorOutroMeio] = useState(false);
+  const [guardado, setGuardado] = useState(false);
+  useEffect(() => {
+    if (!guardado) return;
+    const t = setTimeout(() => setGuardado(false), 2500);
+    return () => clearTimeout(t);
+  }, [guardado]);
 
   const gestor = eu.papel === "gestor";
   const suspenso = eu.modulo !== "activo";
@@ -84,6 +90,7 @@ function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost
       ...(c.notas !== orig.notas ? { notas: c.notas } : {}),
     });
     aplicar(p);
+    setGuardado(true);
     return p;
   };
   const mover = (estado: TPost["estado"], texto?: string) =>
@@ -145,9 +152,9 @@ function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost
           <textarea id="p-legenda" className="field min-h-36" value={c.legenda} maxLength={5000} disabled={trancado} onChange={(e) => setC({ ...c, legenda: e.target.value })}
             placeholder="O texto que acompanha o post nas redes." />
           <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted">
-            <span>{c.legenda.length} letras{c.redes.includes("x") && c.legenda.length > 280 ? " · passa os 280 do X" : c.redes.includes("instagram") && c.legenda.length > 2200 ? " · passa os 2200 do Instagram" : ""}</span>
+            <span>{c.legenda.length} caracteres{c.redes.includes("x") && c.legenda.length > 280 ? " · passa os 280 do X" : c.redes.includes("instagram") && c.legenda.length > 2200 ? " · passa os 2200 do Instagram" : ""}</span>
             {!trancado && post.marca_completa?.hashtags && !c.legenda.includes(post.marca_completa.hashtags) && (
-              <button type="button" className="font-semibold underline" onClick={() => setC({ ...c, legenda: `${c.legenda.trimEnd()}${c.legenda.trim() ? "\n\n" : ""}${post.marca_completa!.hashtags}` })}>Juntar as hashtags do cliente</button>
+              <button type="button" className="inline-flex min-h-11 items-center font-semibold underline sm:min-h-0" onClick={() => setC({ ...c, legenda: `${c.legenda.trimEnd()}${c.legenda.trim() ? "\n\n" : ""}${post.marca_completa!.hashtags}` })}>Juntar as hashtags do cliente</button>
             )}
           </div>
           {trancado && !fechado && <p className="hint">Para mudar a legenda ou os ficheiros, traga o post de volta a «A preparar».</p>}
@@ -155,9 +162,9 @@ function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="field-label" htmlFor="p-data">Quando se publica</label>
+            <label className="field-label" htmlFor="p-data">{fechado ? "Data marcada" : "Quando se publica"}</label>
             <input id="p-data" type="datetime-local" className="field" value={c.data} disabled={fechado} onChange={(e) => setC({ ...c, data: e.target.value })} />
-            <p className="hint">Hora de Luanda. Pode ficar sem data.</p>
+            {!fechado && <p className="hint">Hora de Luanda. Pode ficar sem data.</p>}
           </div>
           <div>
             <label className="field-label" htmlFor="p-formato">Formato</label>
@@ -175,7 +182,7 @@ function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost
               return (
                 <button key={r} type="button" role="checkbox" aria-checked={on}
                   onClick={() => setC({ ...c, redes: on ? c.redes.filter((x) => x !== r) : eu.redes.filter((x) => x === r || c.redes.includes(x)) })}
-                  className={`min-h-10 rounded-lg border px-3 text-sm font-semibold disabled:opacity-60 ${on ? "border-strong bg-strong text-on-strong" : "border-line bg-surface text-muted"}`}>
+                  className={`min-h-11 rounded-lg border px-3 text-sm font-semibold disabled:opacity-60 ${on ? "border-strong bg-strong text-on-strong" : "border-line bg-surface text-muted"}`}>
                   {REDE[r]}
                 </button>
               );
@@ -229,7 +236,7 @@ function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost
             <>
               <p className="text-[15px]">
                 {post.aprovado_por ? <>Aprovado por <strong>{post.aprovado_por}</strong>{post.aprovado_em ? `, ${quando(post.aprovado_em)}` : ""}.</> : "Pronto a publicar."}
-                {post.data ? ` Publica-se ${quando(post.data)}.` : " Sem data marcada."}
+                {post.data ? (jaPassou(post.data) ? <> <strong className="text-danger">Em atraso:</strong> devia ter saído {quando(post.data)}.</> : ` Publica-se ${quando(post.data)}.`) : " Sem data marcada."}
               </p>
               <Publicacoes post={post} onFeita={setFeita} />
               {automaticas.length > 0 && (
@@ -243,8 +250,10 @@ function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost
                   <a className="btn btn-ghost" href={`${ficheiroPublico(post.lista_ficheiros[0].caminho)}?download=`}><Download size={16} aria-hidden />Descarregar {post.lista_ficheiros.length > 1 ? "o primeiro ficheiro" : "o ficheiro"}</a>
                 )}
               </div>
-              <button type="button" className="btn btn-ghost w-full" disabled={ocupado || aEnviar} onClick={() => mover("publicado")}>Já publiquei tudo à mão</button>
-              <button type="button" className="btn btn-ghost w-full" disabled={ocupado || aEnviar} onClick={() => mover("preparar")}>Reabrir para mudar</button>
+              <button type="button" className={`btn w-full ${automaticas.length > 0 ? "btn-ghost" : "btn-primary"}`} disabled={ocupado || aEnviar} onClick={() => mover("publicado")}>
+                {automaticas.length > 0 ? "Já publiquei tudo à mão" : post.publicacoes.length > 1 ? "Já publiquei em todas as redes" : "Já publiquei"}
+              </button>
+              <button type="button" className="btn btn-quiet w-full" disabled={ocupado || aEnviar} onClick={() => mover("preparar")}>Reabrir para mudar</button>
             </>
           )}
           {fechado && (
@@ -270,6 +279,12 @@ function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost
             <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => setC(orig)}>Desfazer</button>
             <button type="button" className="btn btn-primary" disabled={ocupado || !c.titulo.trim()} onClick={() => fazer(guardar)}>{ocupado ? "A guardar…" : "Guardar alterações"}</button>
           </div>
+        </div>
+      )}
+
+      {guardado && !sujo && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-20 flex justify-center px-4 sm:bottom-6" role="status">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-strong px-4 py-2 text-sm font-semibold text-on-strong shadow-lg"><Check size={15} aria-hidden />Alterações guardadas</span>
         </div>
       )}
 
@@ -412,7 +427,7 @@ function Publicacoes({ post, onFeita }: { post: TPost; onFeita: (y: Publicacao) 
           <div className="min-w-0">
             <p className="text-[15px] font-semibold">{REDE[y.rede]}</p>
             <p className="text-xs text-muted">
-              {y.estado === "publicada" ? `Publicada${y.publicada_em ? ` ${quando(y.publicada_em)}` : ""}`
+              {y.estado === "publicada" ? `Saiu${y.publicada_em ? ` ${quando(y.publicada_em)}` : ""}`
                 : y.modo === "auto" ? `Sai sozinha${y.canal ? ` por ${y.canal.nome}` : ""}${y.para && y.estado === "agendada" ? ` · ${quando(y.para)}` : ""}`
                 : "Publica-se à mão"}
             </p>
