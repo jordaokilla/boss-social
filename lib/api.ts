@@ -115,9 +115,9 @@ export const api = {
   postGuardar: (p: DadosPost) => rpc<Post>("post_guardar", { p }),
   postMover: (id: string, estado: Estado, texto?: string | null) => rpc<Post>("post_mover", { p_post: id, p_estado: estado, p_texto: texto ?? null }),
   postNota: (id: string, texto: string) => rpc<Post>("post_nota", { p_post: id, p_texto: texto }),
-  postApagar: (id: string) => rpc<{ apagado: boolean; caminhos: string[] }>("post_apagar", { p_post: id }),
+  postApagar: (id: string) => rpc<{ apagado: boolean; caminhos: string[]; caminhos_r2?: string[] }>("post_apagar", { p_post: id }),
   ficheiroRegistar: (post: string, p: DadosFicheiro) => rpc<Post>("ficheiro_registar", { p_post: post, p }),
-  ficheiroApagar: (id: string) => rpc<Post>("ficheiro_apagar", { p_ficheiro: id }),
+  ficheiroApagar: (id: string) => rpc<Post & { armazem_apagado?: "r2" | "supabase" }>("ficheiro_apagar", { p_ficheiro: id }),
   ficheirosOrdenar: (post: string, ordem: string[]) => rpc<Post>("ficheiros_ordenar", { p_post: post, p_ordem: ordem }),
 
   // --- publicação

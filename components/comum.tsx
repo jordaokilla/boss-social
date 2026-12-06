@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { mensagem } from "@/lib/api";
-import { ficheiroPublico } from "@/lib/config";
+import { enderecoFicheiro, ficheiroPublico } from "@/lib/config";
 import { ESTADO, REDE } from "@/lib/formato";
 import type { Capa, Estado, Rede } from "@/lib/tipos";
 
@@ -129,7 +129,7 @@ export function Logo({ marca, lado = 36 }: { marca: { nome: string; logo: string
 /** A primeira imagem (ou o vídeo) de um post, em miniatura quadrada. */
 export function Miniatura({ capa, className = "" }: { capa: Capa | null; className?: string }) {
   if (!capa) return null;
-  const url = ficheiroPublico(capa.caminho);
+  const url = enderecoFicheiro(capa);
   return capa.tipo === "video"
     ? <video src={`${url}#t=0.1`} muted playsInline preload="metadata" className={`bg-divider object-cover ${className}`} />
     // eslint-disable-next-line @next/next/no-img-element

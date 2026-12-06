@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, CircleAlert, Download, ExternalLink, ImagePlus, Sparkles, Trash2 } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
-import { ficheiroPublico } from "@/lib/config";
+import { enderecoFicheiro } from "@/lib/config";
 import { ACEITA, apagarDoArmazenamento, carregarParaPost } from "@/lib/ficheiros";
 import { ESTADO_PUBLICACAO, FORMATO, REDE, doCampoData, haQuanto, jaPassou, paraCampoData, quando } from "@/lib/formato";
 import type { Eu, Formato, LinkAprovacao, Post as TPost, Publicacao, Rede } from "@/lib/tipos";
@@ -247,7 +247,7 @@ function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost
               <div className="grid gap-2 sm:grid-cols-2">
                 <BotaoCopiar texto={legendaCompleta} nome="Copiar a legenda" />
                 {post.lista_ficheiros.length > 0 && (
-                  <a className="btn btn-ghost" href={`${ficheiroPublico(post.lista_ficheiros[0].caminho)}?download=`}><Download size={16} aria-hidden />Descarregar {post.lista_ficheiros.length > 1 ? "o primeiro ficheiro" : "o ficheiro"}</a>
+                  <a className="btn btn-ghost" href={enderecoFicheiro(post.lista_ficheiros[0])} download target="_blank" rel="noreferrer"><Download size={16} aria-hidden />Descarregar {post.lista_ficheiros.length > 1 ? "o primeiro ficheiro" : "o ficheiro"}</a>
                 )}
               </div>
               <button type="button" className={`btn w-full ${automaticas.length > 0 ? "btn-ghost" : "btn-primary"}`} disabled={ocupado || aEnviar} onClick={() => mover("publicado")}>
@@ -313,7 +313,7 @@ function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
           <button type="button" className="btn btn-danger" disabled={ocupado} onClick={() => fazer(async () => {
             const r = await api.postApagar(post.id);
-            await apagarDoArmazenamento(r.caminhos ?? []);
+            await apagarDoArmazenamento(r.caminhos ?? [], r.caminhos_r2 ?? []);
             router.replace("/quadro");
           })}>{ocupado ? "A apagar…" : "Apagar"}</button>
           <button type="button" className="btn btn-ghost" onClick={() => setApagar(false)}>Cancelar</button>
@@ -336,8 +336,8 @@ function Ficheiros({ eu, post, aplicar, trancado, onErro }: { eu: Eu; post: TPos
       for (const f of ficheiros) {
         setACarregar((a) => [...a, { nome: f.name, p: 0 }]);
         try {
-          const dados = await carregarParaPost(eu.company_id!, post.id, f, (p) => setACarregar((a) => a.map((x) => (x.nome === f.name ? { ...x, p } : x))));
-          aplicar(await api.ficheiroRegistar(post.id, dados));
+          const r = await carregarParaPost(eu.company_id!, post.id, f, (p) => setACarregar((a) => a.map((x) => (x.nome === f.name ? { ...x, p } : x))));
+          aplicar(r.junto ? await api.post(post.id) : await api.ficheiroRegistar(post.id, r.dados));
         } catch (err) {
           onErro(mensagem(err));
         } finally {
@@ -352,8 +352,9 @@ function Ficheiros({ eu, post, aplicar, trancado, onErro }: { eu: Eu; post: TPos
     onErro(null);
     setOcupado(true);
     try {
-      aplicar(await api.ficheiroApagar(id));
-      await apagarDoArmazenamento([caminho]);
+      const r = await api.ficheiroApagar(id);
+      aplicar(r);
+      await (r.armazem_apagado === "r2" ? apagarDoArmazenamento([], [caminho]) : apagarDoArmazenamento([caminho]));
     } catch (err) {
       onErro(mensagem(err));
     } finally {
@@ -378,7 +379,7 @@ function Ficheiros({ eu, post, aplicar, trancado, onErro }: { eu: Eu; post: TPos
       <p className="field-label">Imagens e vídeo</p>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
         {lista.map((f, i) => {
-          const url = ficheiroPublico(f.caminho);
+          const url = enderecoFicheiro(f);
           return (
             <figure key={f.id} className="group relative aspect-square overflow-hidden rounded-xl border border-line bg-divider">
               {f.tipo === "video"
