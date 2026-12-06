@@ -67,6 +67,8 @@ export interface ClienteBoss {
 export interface Capa {
   caminho: string;
   tipo: "imagem" | "video";
+  /** O endereço que a base dá (ficheiros no R2); vazio nos ficheiros antigos, que vivem no armazenamento do Supabase. */
+  url?: string | null;
 }
 
 export interface PostResumo {
@@ -100,6 +102,9 @@ export interface Ficheiro {
   largura: number | null;
   altura: number | null;
   duracao: number | null;
+  /** Onde vive: no R2 (os novos) ou no armazenamento do Supabase (os antigos). */
+  armazem?: "r2" | "supabase";
+  url?: string | null;
 }
 
 export type EstadoPublicacao = "agendada" | "a_enviar" | "a_confirmar" | "publicada" | "falhou";
@@ -205,7 +210,7 @@ export interface PostCliente {
   aprovado_em: string | null;
   aprovado_por: string | null;
   publicado_em: string | null;
-  ficheiros: { caminho: string; tipo: "imagem" | "video"; largura: number | null; altura: number | null }[];
+  ficheiros: { caminho: string; tipo: "imagem" | "video"; largura: number | null; altura: number | null; url?: string | null }[];
 }
 
 export interface Aprovacao {

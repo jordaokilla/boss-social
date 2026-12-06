@@ -32,6 +32,20 @@ export const PROGRESSIER = PROGRESSIER_ID
     }
   : null;
 
+/**
+ * Serviço de ficheiros do BOSS Social (Cloudflare Worker com o balde R2; pasta infra/social-media do repositório do
+ * BOSS). Na base de testes, o Worker de testes; em produção, media.boss.ao. Enquanto a base não tiver o R2 ligado
+ * (`social.armazens`), a aplicação continua a carregar para o armazenamento do Supabase.
+ */
+export const SERVICO_FICHEIROS = (
+  process.env.NEXT_PUBLIC_SOCIAL_MEDIA_URL?.trim() ||
+  (BASE_DE_TESTES ? "https://boss-social-media-testes.jordao-silva-neto.workers.dev" : "https://media.boss.ao")
+).replace(/\/+$/, "");
+
+/** O endereço de um ficheiro de um post: o que a base dá (R2) ou, nos antigos, o do armazenamento «social». */
+export const enderecoFicheiro = (f: { caminho: string; url?: string | null }) =>
+  f.url && /^https:\/\//.test(f.url) ? f.url : ficheiroPublico(f.caminho);
+
 /** O endereço público de um ficheiro do armazenamento «social» (imagens e vídeos dos posts, logótipos das marcas). */
 export const ficheiroPublico = (caminho: string) =>
   `${SUPABASE_URL}/storage/v1/object/public/social/${caminho.split("/").map(encodeURIComponent).join("/")}`;

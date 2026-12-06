@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, CheckCheck, ChevronLeft, ChevronRight, MessageSquare } from "lucide-react";
 import { ErroDeRede, cliente, mensagem } from "@/lib/api";
-import { ficheiroPublico } from "@/lib/config";
+import { enderecoFicheiro } from "@/lib/config";
 import { FORMATO, REDE, diaDe, jaPassou, quando } from "@/lib/formato";
 import type { Aprovacao, PostCliente } from "@/lib/tipos";
 import { Folha } from "@/components/Folha";
@@ -238,7 +238,7 @@ function Ficheiros({ post }: { post: PostCliente }) {
   const f = post.ficheiros;
   if (f.length === 0) return null;
   const um = (x: PostCliente["ficheiros"][number], i: number) => {
-    const url = ficheiroPublico(x.caminho);
+    const url = enderecoFicheiro(x);
     const proporcao = x.largura && x.altura ? `${x.largura} / ${x.altura}` : x.tipo === "video" ? "9 / 16" : "1 / 1";
     return (
       <div key={x.caminho} className="flex w-full shrink-0 snap-center items-center justify-center bg-divider">
