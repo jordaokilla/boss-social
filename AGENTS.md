@@ -31,6 +31,19 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   são convertidas para JPEG no navegador (`lib/ficheiros.ts`), porque o Instagram só aceita JPEG.
 - BOSS AI (`social-ia`, appbossao): propõe ideias e legendas com a ficha da marca. Não grava nem envia nada: a pessoa
   escolhe e guarda. Para o modelo segue só a marca e os títulos dos últimos posts, sem o contacto do cliente.
+- Trabalho em lote e repetido: «Enviar ao cliente» (`components/EnviarAoCliente.tsx`, função `posts_pedir_aprovacao`)
+  passa de uma vez os posts «A preparar» escolhidos para «À espera do cliente» e mostra o link para partilhar (os
+  vazios, sem legenda nem ficheiro, não seguem); «Duplicar o post» (`components/DuplicarPost.tsx`) cria um post novo
+  «A preparar», para o mesmo cliente ou outro, e copia os ficheiros no navegador; «Planear o mês»
+  (`components/PlanoDoMes.tsx`) pede ao BOSS AI uma ideia por dia livre e grava as que ficarem com `posts_criar`.
+- Publicar à mão (`components/PublicarAMao.tsx`, `lib/partilha.ts`): «Partilhar para as redes» só aparece nos
+  aparelhos que partilham ficheiros (telemóveis) e abre a aplicação da rede com os ficheiros, com a legenda copiada;
+  «Descarregar» guarda todos com nome. Os ficheiros lêem-se com `fetch`: o serviço do R2 só o deixa a partir de
+  `social.boss.ao` (e de `localhost:3000` nos testes); noutro endereço o ecrã mostra os ficheiros um a um.
+- Avisos à equipa (`social.avisos`, função `social-avisos`, appbossao): quando o cliente aprova ou pede alteração e
+  quando uma publicação falha, a equipa da agência recebe um aviso no telemóvel (Progressier). O cliente nunca é
+  contactado pelo BOSS. Sem `PROGRESSIER_SOCIAL_APP_ID` e `PROGRESSIER_SOCIAL_API_KEY` na função, os avisos ficam na
+  fila e nada se envia.
 - Português de Angola formal, com palavras simples.
 - As provas da base correm em `base-de-testes/provas_*.mjs`, contra a base de testes, com as contas de
   `01_dados_agencia.sql` (a senha vem da variável `SENHA`, nunca fica no repositório). `dados_de_exemplo.mjs` arquiva o

@@ -1,14 +1,16 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { ChevronRight, CircleAlert, Plus } from "lucide-react";
+import { ChevronRight, CircleAlert, Clock, MessageCircle, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { COLUNAS, REDE, estadoContado, haQuanto, jaPassou, quando } from "@/lib/formato";
-import type { Eu, PostResumo, Rede } from "@/lib/tipos";
+import type { Eu, LinkAprovacao, PostResumo, Rede } from "@/lib/tipos";
 import { CartaoPost } from "@/components/CartaoPost";
-import { ErroDeCarga, useCarga } from "@/components/comum";
+import { Folha } from "@/components/Folha";
+import { Erro, ErroDeCarga, Logo, useAccao, useCarga } from "@/components/comum";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { NovoPost } from "@/components/NovoPost";
+import { PartilharLink } from "@/components/PartilharLink";
 
 export function Hoje() {
   return <Moldura>{(eu) => <Conteudo eu={eu} />}</Moldura>;
@@ -26,9 +28,22 @@ function Seccao({ titulo, texto, children }: { titulo: string; texto?: string; c
   );
 }
 
+/** As redes e a hora de um post por publicar. No telemóvel muda de linha, em vez de sair do cartão. */
+function Prazo({ redes, texto, atraso = false }: { redes: Rede[]; texto: string; atraso?: boolean }) {
+  const Icone = atraso ? CircleAlert : Clock;
+  return (
+    <span className={`inline-flex max-w-full items-start gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold ${atraso ? "bg-danger-soft text-danger" : "bg-success-soft text-success"}`}>
+      <Icone size={13} className="mt-0.5 shrink-0" aria-hidden />
+      <span className="min-w-0">{redes.map((r) => REDE[r]).join(" e ")}{texto ? <> · {texto}</> : null}</span>
+    </span>
+  );
+}
+
 function Conteudo({ eu }: { eu: Eu }) {
   const { dados, erro, recarregar } = useCarga(() => api.painel(), []);
   const [novo, setNovo] = useState(false);
+  const [lembrete, setLembrete] = useState<{ marca: string; link: LinkAprovacao } | null>(null);
+  const lembrar = useAccao();
   if (erro && !dados) return <ErroDeCarga erro={erro} onTentar={recarregar} />;
   if (!dados) return <Carregar />;
   const vazio = dados.marcas === 0;
@@ -36,7 +51,7 @@ function Conteudo({ eu }: { eu: Eu }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h1 className="h-title">Hoje</h1>
         {!vazio && <button type="button" className="btn btn-primary btn-sm" onClick={() => setNovo(true)}><Plus size={16} aria-hidden />Novo post</button>}
       </div>
@@ -81,7 +96,7 @@ function Conteudo({ eu }: { eu: Eu }) {
           <div className="grid gap-2.5 sm:grid-cols-2">
             {porPost(dados.falhadas.map((f) => ({ ...f, para: "" }))).map((g) => (
               <CartaoPost key={g.post.id} post={g.post} comRedes={false}
-                extra={<span className="pill bg-danger-soft text-danger">{g.redes.map((r) => REDE[r]).join(" e ")}: falhou</span>} />
+                extra={<Prazo redes={g.redes} texto="falhou" atraso />} />
             ))}
           </div>
         </Seccao>
@@ -93,8 +108,8 @@ function Conteudo({ eu }: { eu: Eu }) {
             {porPost(dados.publicar).map((g) => (
               <CartaoPost key={g.post.id} post={g.post} comRedes={false}
                 extra={jaPassou(g.para)
-                  ? <span className="pill bg-danger-soft text-danger">{g.redes.map((r) => REDE[r]).join(" e ")} · em atraso desde {quando(g.para)}</span>
-                  : <span className="pill bg-success-soft text-success">{g.redes.map((r) => REDE[r]).join(" e ")} · {quando(g.para)}</span>} />
+                  ? <Prazo redes={g.redes} texto={`em atraso desde ${quando(g.para)}`} atraso />
+                  : <Prazo redes={g.redes} texto={quando(g.para)} />} />
             ))}
           </div>
         </Seccao>
@@ -107,8 +122,26 @@ function Conteudo({ eu }: { eu: Eu }) {
       )}
 
       {dados.a_espera.length > 0 && (
-        <Seccao titulo="À espera do cliente há mais de dois dias" texto="Vale a pena lembrá-lo: abra o post e envie o link outra vez.">
-          <div className="grid gap-2.5 sm:grid-cols-2">{dados.a_espera.map((p) => <CartaoPost key={p.id} post={p} />)}</div>
+        <Seccao titulo="À espera do cliente há mais de dois dias" texto="Vale a pena lembrá-lo: o botão abre o seu WhatsApp ou o seu e-mail com a mensagem já escrita.">
+          <Erro texto={lembrar.erro} />
+          <div className="space-y-4">
+            {porMarca(dados.a_espera).map((g) => (
+              <div key={g.id} className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                  <p className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+                    <Logo marca={g.marca} lado={24} />
+                    <span className="truncate">{g.marca?.nome}</span>
+                    <span className="shrink-0 font-medium text-muted">· {g.posts.length === 1 ? "1 post" : `${g.posts.length} posts`}</span>
+                  </p>
+                  <button type="button" className="btn btn-ghost btn-sm shrink-0" disabled={lembrar.ocupado}
+                    onClick={() => lembrar.fazer(async () => setLembrete({ marca: g.marca?.nome ?? "a marca", link: await api.marcaLink(g.id) }))}>
+                    <MessageCircle size={15} aria-hidden />Lembrar o cliente
+                  </button>
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2">{g.posts.map((p) => <CartaoPost key={p.id} post={p} comMarca={false} />)}</div>
+              </div>
+            ))}
+          </div>
         </Seccao>
       )}
 
@@ -135,8 +168,22 @@ function Conteudo({ eu }: { eu: Eu }) {
       )}
 
       <NovoPost aberta={novo} onFechar={() => setNovo(false)} />
+      <Folha aberta={!!lembrete} titulo={lembrete ? `Lembrar ${lembrete.marca}` : ""} onFechar={() => setLembrete(null)}>
+        {lembrete && <PartilharLink link={lembrete.link} marca={lembrete.marca} lembrete />}
+      </Folha>
     </div>
   );
+}
+
+/** Os posts à espera, juntos por cliente: lembra-se o cliente uma vez, por todos. */
+function porMarca(lista: PostResumo[]): { id: string; marca: PostResumo["marca"]; posts: PostResumo[] }[] {
+  const grupos = new Map<string, { id: string; marca: PostResumo["marca"]; posts: PostResumo[] }>();
+  for (const p of lista) {
+    const g = grupos.get(p.marca_id);
+    if (g) g.posts.push(p);
+    else grupos.set(p.marca_id, { id: p.marca_id, marca: p.marca, posts: [p] });
+  }
+  return [...grupos.values()];
 }
 
 /** Um post que sai em várias redes aparece uma só vez, com as redes juntas. */

@@ -2,7 +2,7 @@
 import { supabase } from "./supabase";
 import { SUPABASE_KEY, SUPABASE_URL } from "./config";
 import type {
-  Aprovacao, ClienteBoss, Estado, Eu, Formato, Ligacao, LinkAprovacao, Marca, MembroEquipa, Novidade, Painel, Papel,
+  Aprovacao, ClienteBoss, Estado, Eu, Formato, Ligacao, LinkAprovacao, LoteEnviado, Marca, MembroEquipa, Novidade, Painel, Papel,
   Post, PostResumo, Rede,
 } from "./tipos";
 
@@ -115,6 +115,11 @@ export const api = {
   postGuardar: (p: DadosPost) => rpc<Post>("post_guardar", { p }),
   postMover: (id: string, estado: Estado, texto?: string | null) => rpc<Post>("post_mover", { p_post: id, p_estado: estado, p_texto: texto ?? null }),
   postNota: (id: string, texto: string) => rpc<Post>("post_nota", { p_post: id, p_texto: texto }),
+  /** Envia ao cliente os posts «A preparar» de uma marca (todos, ou os escolhidos) e devolve o link para lhe enviar. */
+  postsPedirAprovacao: (marca: string, posts?: string[] | null) => rpc<LoteEnviado>("posts_pedir_aprovacao", { p_marca: marca, p_posts: posts ?? null }),
+  /** Cria vários posts de uma vez, como ideias (o plano do mês). Ou entram todos ou nenhum. */
+  postsCriar: (marca: string, posts: { titulo: string; formato?: Formato; notas?: string | null; data?: string | null }[]) =>
+    rpc<{ criados: number }>("posts_criar", { p_marca: marca, p_posts: posts }),
   postApagar: (id: string) => rpc<{ apagado: boolean; caminhos: string[]; caminhos_r2?: string[] }>("post_apagar", { p_post: id }),
   ficheiroRegistar: (post: string, p: DadosFicheiro) => rpc<Post>("ficheiro_registar", { p_post: post, p }),
   ficheiroApagar: (id: string) => rpc<Post & { armazem_apagado?: "r2" | "supabase" }>("ficheiro_apagar", { p_ficheiro: id }),

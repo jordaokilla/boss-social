@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronLeft, CircleAlert, Download, ExternalLink, ImagePlus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronLeft, CircleAlert, Copy, ExternalLink, ImagePlus, Sparkles, Trash2 } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { enderecoFicheiro } from "@/lib/config";
 import { ACEITA, apagarDoArmazenamento, carregarParaPost } from "@/lib/ficheiros";
@@ -11,13 +11,16 @@ import type { Eu, Formato, LinkAprovacao, Post as TPost, Publicacao, Rede } from
 import { Folha } from "@/components/Folha";
 import { Erro, ErroDeCarga, EstadoPill, Logo, useAccao } from "@/components/comum";
 import { Carregar, Moldura } from "@/components/Moldura";
-import { BotaoCopiar, PartilharLink } from "@/components/PartilharLink";
+import { DuplicarPost } from "@/components/DuplicarPost";
+import { PartilharLink } from "@/components/PartilharLink";
+import { PublicarAMao } from "@/components/PublicarAMao";
 
 export function Post() {
   return <Moldura>{(eu) => <Abrir eu={eu} />}</Moldura>;
 }
 
 function Abrir({ eu }: { eu: Eu }) {
+  const router = useRouter();
   const [id, setId] = useState<string | null>(null);
   const [post, setPost] = useState<TPost | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -37,9 +40,29 @@ function Abrir({ eu }: { eu: Eu }) {
       else setErro("Falta escolher o post.");
     }, 0);
   }, [carregar]);
+  // Andar para trás ou para a frente entre dois posts (depois de duplicar): o ecrã é o mesmo, muda o post.
+  useEffect(() => {
+    const aoAndar = () => {
+      const p = new URLSearchParams(window.location.search).get("p");
+      if (!p) return;
+      setId(p);
+      setPost(null);
+      void carregar(p);
+    };
+    window.addEventListener("popstate", aoAndar);
+    return () => window.removeEventListener("popstate", aoAndar);
+  }, [carregar]);
+  /** Abre outro post neste mesmo ecrã (o post novo, depois de duplicar). */
+  const abrir = (p: string) => {
+    router.push(`/post?p=${p}`);
+    setId(p);
+    setPost(null);
+    setErro(null);
+    void carregar(p);
+  };
   if (erro && !post) return <ErroDeCarga erro={erro} onTentar={() => id && carregar(id)} />;
   if (!post) return <Carregar />;
-  return <Editor key={post.id} eu={eu} post={post} setPost={setPost} />;
+  return <Editor key={post.id} eu={eu} post={post} setPost={setPost} onAbrir={abrir} />;
 }
 
 interface Campos {
@@ -52,7 +75,7 @@ interface Campos {
 }
 const camposDe = (p: TPost): Campos => ({ titulo: p.titulo, legenda: p.legenda ?? "", formato: p.formato, redes: p.redes, data: paraCampoData(p.data), notas: p.notas ?? "" });
 
-function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost) => void }) {
+function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: (p: TPost) => void; onAbrir: (id: string) => void }) {
   const router = useRouter();
   const [c, setC] = useState<Campos>(camposDe(post));
   const { ocupado, erro, setErro, fazer } = useAccao();
@@ -61,6 +84,7 @@ function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost
   const [feita, setFeita] = useState<Publicacao | null>(null);
   const [apagar, setApagar] = useState(false);
   const [porOutroMeio, setPorOutroMeio] = useState(false);
+  const [duplicar, setDuplicar] = useState(false);
   const [guardado, setGuardado] = useState(false);
   useEffect(() => {
     if (!guardado) return;
@@ -112,7 +136,6 @@ function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost
     return () => clearInterval(t);
   }, [aEnviar, post.id, setPost]);
 
-  const legendaCompleta = () => post.legenda ?? "";
   const automaticas = post.publicacoes.filter((y) => y.modo === "auto" && (y.estado === "agendada" || y.estado === "falhou"));
 
   return (
@@ -244,12 +267,7 @@ function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost
                   {ocupado ? "A enviar para as redes…" : automaticas.some((y) => y.estado === "falhou") ? "Tentar publicar outra vez" : "Publicar agora nas redes ligadas"}
                 </button>
               )}
-              <div className="grid gap-2 sm:grid-cols-2">
-                <BotaoCopiar texto={legendaCompleta} nome="Copiar a legenda" />
-                {post.lista_ficheiros.length > 0 && (
-                  <a className="btn btn-ghost" href={enderecoFicheiro(post.lista_ficheiros[0])} download target="_blank" rel="noreferrer"><Download size={16} aria-hidden />Descarregar {post.lista_ficheiros.length > 1 ? "o primeiro ficheiro" : "o ficheiro"}</a>
-                )}
-              </div>
+              <PublicarAMao post={post} comPartilha={post.publicacoes.length === 0 || post.publicacoes.some((y) => y.modo === "manual" && y.estado !== "publicada")} />
               <button type="button" className={`btn w-full ${automaticas.length > 0 ? "btn-ghost" : "btn-primary"}`} disabled={ocupado || aEnviar} onClick={() => mover("publicado")}>
                 {automaticas.length > 0 ? "Já publiquei tudo à mão" : post.publicacoes.length > 1 ? "Já publiquei em todas as redes" : "Já publiquei"}
               </button>
@@ -268,9 +286,12 @@ function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost
 
       <Historico post={post} aplicar={aplicar} />
 
-      {(gestor || !fechado) && (
-        <button type="button" className="btn btn-danger w-full sm:w-auto" onClick={() => setApagar(true)}><Trash2 size={16} aria-hidden />Apagar o post</button>
-      )}
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        {!suspenso && <button type="button" className="btn btn-ghost w-full sm:w-auto" onClick={() => setDuplicar(true)}><Copy size={16} aria-hidden />Duplicar o post</button>}
+        {(gestor || !fechado) && (
+          <button type="button" className="btn btn-danger w-full sm:w-auto" onClick={() => setApagar(true)}><Trash2 size={16} aria-hidden />Apagar o post</button>
+        )}
+      </div>
 
       {/* Guardar: aparece quando há alterações por guardar */}
       {sujo && (
@@ -306,6 +327,8 @@ function Editor({ eu, post, setPost }: { eu: Eu; post: TPost; setPost: (p: TPost
             onConfirmar={async (t) => { if (await mover("pronto", t)) setPorOutroMeio(false); }} ocupado={ocupado} erro={erro} />
         )}
       </Folha>
+
+      <DuplicarPost eu={eu} post={post} antes={guardar} aberta={duplicar} onFechar={() => setDuplicar(false)} onAbrir={onAbrir} />
 
       <Folha aberta={apagar} titulo="Apagar o post?" onFechar={() => setApagar(false)}>
         <p className="text-[15px] text-muted">Apaga a ideia, a legenda, os ficheiros e o histórico. Não se pode desfazer.</p>

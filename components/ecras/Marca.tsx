@@ -2,17 +2,19 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, Plus, Sparkles, X } from "lucide-react";
+import { CalendarRange, Check, ChevronLeft, Plus, Sparkles, X } from "lucide-react";
 import { api, mensagem, type DadosMarca } from "@/lib/api";
 import { carregarLogo } from "@/lib/ficheiros";
 import { FORMATO, REDE } from "@/lib/formato";
 import type { Eu, Formato, Marca as TMarca, Rede } from "@/lib/tipos";
 import { CartaoPost } from "@/components/CartaoPost";
+import { EnviarAoCliente } from "@/components/EnviarAoCliente";
 import { Folha } from "@/components/Folha";
 import { Erro, ErroDeCarga, Logo, useAccao, useCarga } from "@/components/comum";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { NovoPost } from "@/components/NovoPost";
 import { PartilharLink } from "@/components/PartilharLink";
+import { PlanoDoMes } from "@/components/PlanoDoMes";
 import { EscolherRedes } from "./Marcas";
 
 export function Marca() {
@@ -71,23 +73,42 @@ function Posts({ marca }: { marca: TMarca }) {
   const { dados, erro, recarregar } = useCarga(() => api.posts({ marca: marca.id }), [marca.id]);
   const [novo, setNovo] = useState(false);
   const [ideias, setIdeias] = useState(false);
+  const [plano, setPlano] = useState(false);
   if (erro && !dados) return <ErroDeCarga erro={erro} onTentar={recarregar} />;
   if (!dados) return <Carregar />;
+  const emCurso = dados.filter((p) => p.estado !== "publicado");
+  const publicados = dados.filter((p) => p.estado === "publicado").sort((a, b) => (b.publicado_em ?? "").localeCompare(a.publicado_em ?? ""));
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
-        {marca.activo && <button type="button" className="btn btn-primary btn-sm" onClick={() => setNovo(true)}><Plus size={16} aria-hidden />Novo post</button>}
-        {marca.activo && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIdeias(true)}><Sparkles size={15} aria-hidden />Ideias com o BOSS AI</button>}
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        {marca.activo && <button type="button" className="btn btn-primary btn-sm col-span-2" onClick={() => setNovo(true)}><Plus size={16} aria-hidden />Novo post</button>}
+        {marca.activo && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPlano(true)}><CalendarRange size={15} aria-hidden />Planear o mês</button>}
+        {marca.activo && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIdeias(true)}><Sparkles size={15} aria-hidden />Ideias do BOSS AI</button>}
         <Link href={`/quadro?m=${marca.id}`} className="btn btn-ghost btn-sm">Ver no quadro</Link>
         <Link href={`/quadro?m=${marca.id}&v=calendario`} className="btn btn-ghost btn-sm">Ver no calendário</Link>
       </div>
-      {dados.length === 0
-        ? <p className="card p-5 text-center text-[15px] text-muted">Ainda sem posts para este cliente.</p>
-        : <div className="grid gap-2.5 sm:grid-cols-2">{dados.map((p) => <CartaoPost key={p.id} post={p} comEstado comMarca={false} />)}</div>}
+      <EnviarAoCliente marca={marca} posts={dados} onFeito={recarregar} />
+      {dados.length === 0 && <p className="card p-5 text-center text-[15px] text-muted">Ainda sem posts para este cliente.</p>}
+      {emCurso.length > 0 && (
+        <section className="space-y-2.5">
+          <h2 className="font-display text-base font-bold">Em curso <span className="ml-1 font-sans text-sm font-semibold tabular-nums text-muted">{emCurso.length}</span></h2>
+          <div className="grid gap-2.5 sm:grid-cols-2">{emCurso.map((p) => <CartaoPost key={p.id} post={p} comEstado comMarca={false} />)}</div>
+        </section>
+      )}
+      {publicados.length > 0 && (
+        <section className="space-y-2.5">
+          <div>
+            <h2 className="font-display text-base font-bold">Publicados <span className="ml-1 font-sans text-sm font-semibold tabular-nums text-muted">{publicados.length}</span></h2>
+            <p className="text-sm text-muted">Nos últimos 30 dias.</p>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2">{publicados.map((p) => <CartaoPost key={p.id} post={p} comMarca={false} />)}</div>
+        </section>
+      )}
       <NovoPost aberta={novo} onFechar={() => setNovo(false)} marca={marca.id} />
       <Folha aberta={ideias} titulo="Ideias com o BOSS AI" onFechar={() => { setIdeias(false); void recarregar(); }}>
         {ideias && <Ideias marca={marca} />}
       </Folha>
+      <PlanoDoMes marca={marca} aberta={plano} onFechar={() => setPlano(false)} />
     </div>
   );
 }

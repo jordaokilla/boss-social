@@ -33,8 +33,8 @@ export function CartaoPost({ post, comEstado = false, comMarca = true, comRedes 
           <span className="line-clamp-2">O cliente pediu: {post.alteracao}</span>
         </p>
       )}
-      <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-2">
-        {comRedes ? <Redes redes={post.redes} /> : <span />}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2">
+        {comRedes && <Redes redes={post.redes} />}
         {extra}
       </div>
     </Link>
