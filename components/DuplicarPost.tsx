@@ -72,6 +72,7 @@ function Formulario({ eu, post, antes, abrir }: { eu: Eu; post: Post; antes: () 
       notas: origem.notas,
       data: naSemana && origem.data ? semanaSeguinte(origem.data) : null,
       estado: "preparar",
+      responsavel_id: origem.responsavel?.id ?? eu.user_id,
     });
     let falhados = 0;
     if (comFicheiros) {

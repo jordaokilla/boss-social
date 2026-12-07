@@ -167,7 +167,7 @@ export function Aprovar() {
   );
 }
 
-function Cartao({ post, numero = null, total = 0, podeDecidir = false, ocupado = false, onAprovar, onAlterar }: {
+export function Cartao({ post, numero = null, total = 0, podeDecidir = false, ocupado = false, onAprovar, onAlterar }: {
   post: PostCliente;
   numero?: number | null;
   total?: number;

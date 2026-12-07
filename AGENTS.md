@@ -44,6 +44,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   quando uma publicação falha, a equipa da agência recebe um aviso no telemóvel (Progressier). O cliente nunca é
   contactado pelo BOSS. Sem `PROGRESSIER_SOCIAL_APP_ID` e `PROGRESSIER_SOCIAL_API_KEY` na função, os avisos ficam na
   fila e nada se envia.
+- Mais simples de usar: o post e a ficha do cliente guardam-se sozinhos (`components/GuardarSozinho.tsx`: pouco depois
+  de parar de escrever, ao sair do ecrã e antes de fechar o separador; compara com o que foi guardado da última vez, não
+  com o que a base devolve). Datas com um toque (`components/DatasRapidas.tsx`). No quadro: procura (sem acentos),
+  «Os meus posts» (o responsável do post, «Quem trata» no editor), botão do passo seguinte no cartão e, no computador,
+  arrastar entre colunas (as mesmas passagens que `post_mover` deixa) e no calendário para outro dia (à mesma hora).
+  No post: largar ficheiros em cima e arrastar para ordenar o carrossel; «Ver como o cliente vê» usa o `Cartao` de
+  `Aprovar.tsx`.
 - Português de Angola formal, com palavras simples.
 - As provas da base correm em `base-de-testes/provas_*.mjs`, contra a base de testes, com as contas de
   `01_dados_agencia.sql` (a senha vem da variável `SENHA`, nunca fica no repositório). `dados_de_exemplo.mjs` arquiva o
