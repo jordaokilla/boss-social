@@ -54,6 +54,8 @@ export const ESTADO_PUBLICACAO: Record<EstadoPublicacao, string> = {
   falhou: "Falhou",
 };
 
+export const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
 const LUANDA = "Africa/Luanda";
 
 /** Hoje em Luanda, «AAAA-MM-DD». */

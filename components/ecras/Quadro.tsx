@@ -3,9 +3,10 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Check, CheckCheck, ChevronLeft, ChevronRight, Hourglass, Lightbulb, Pencil, Plus, type LucideIcon } from "lucide-react";
 import { api } from "@/lib/api";
-import { COLUNAS, ESTADO, diaCurto, diaDe, hojeEmLuanda, somaDias } from "@/lib/formato";
-import type { Estado, PostResumo } from "@/lib/tipos";
+import { COLUNAS, ESTADO, MESES, diaCurto, diaDe, hojeEmLuanda, somaDias } from "@/lib/formato";
+import type { Estado, Marca, PostResumo } from "@/lib/tipos";
 import { CartaoPost } from "@/components/CartaoPost";
+import { EnviarAoCliente } from "@/components/EnviarAoCliente";
 import { ErroDeCarga, useCarga } from "@/components/comum";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { NovoPost } from "@/components/NovoPost";
@@ -27,15 +28,19 @@ function Conteudo() {
   const [coluna, setColuna] = useState<Estado>("preparar");
   const [marca, setMarca] = useState("");
   const [novo, setNovo] = useState<{ data: string | null } | null>(null);
+  // O mês em que o calendário abre (por exemplo, depois de guardar o plano do mês seguinte).
+  const [mesInicial, setMesInicial] = useState<string | null>(null);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const c = q.get("c") as Estado | null;
     const m = q.get("m");
     const v = q.get("v");
+    const mes = q.get("mes");
     setTimeout(() => {
       if (c && c in ESTADO) setColuna(c);
       if (m) setMarca(m);
       if (v === "calendario") setVista("calendario");
+      if (mes && /^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) setMesInicial(mes);
     }, 0);
   }, []);
   const { dados: marcas } = useCarga(() => api.marcas(), []);
@@ -61,14 +66,14 @@ function Conteudo() {
         )}
       </div>
       {vista === "quadro"
-        ? <Colunas marca={marca} coluna={coluna} onColuna={setColuna} />
-        : <Calendario marca={marca} onNovo={(data) => setNovo({ data })} />}
+        ? <Colunas marca={marca} cliente={marcas?.find((x) => x.id === marca) ?? null} coluna={coluna} onColuna={setColuna} />
+        : <Calendario key={mesInicial ?? "hoje"} marca={marca} mesInicial={mesInicial} onNovo={(data) => setNovo({ data })} />}
       <NovoPost aberta={!!novo} onFechar={() => setNovo(null)} marca={marca || null} data={novo?.data ?? null} />
     </div>
   );
 }
 
-function Colunas({ marca, coluna, onColuna }: { marca: string; coluna: Estado; onColuna: (c: Estado) => void }) {
+function Colunas({ marca, cliente, coluna, onColuna }: { marca: string; /** O cliente escolhido no filtro (nulo com «Todos os clientes»). */ cliente: Marca | null; coluna: Estado; onColuna: (c: Estado) => void }) {
   const { dados, erro, recarregar } = useCarga(() => api.posts({ marca: marca || null }), [marca]);
   const por = useMemo(() => {
     const m: Record<Estado, PostResumo[]> = { ideia: [], preparar: [], aprovacao: [], pronto: [], publicado: [] };
@@ -86,6 +91,7 @@ function Colunas({ marca, coluna, onColuna }: { marca: string; coluna: Estado; o
   );
   return (
     <>
+      {cliente && <EnviarAoCliente marca={cliente} posts={dados} onFeito={recarregar} />}
       {/* No telemóvel vê-se uma coluna de cada vez; no computador, as quatro lado a lado. */}
       <div role="tablist" aria-label="Estado" className="flex gap-1.5 overflow-x-auto pb-1">
         <button type="button" role="tab" aria-selected={!publicados} onClick={() => onColuna("preparar")} className={`tab hidden lg:inline-flex ${!publicados ? "tab-on" : ""}`}>Em curso</button>
@@ -121,7 +127,6 @@ function Colunas({ marca, coluna, onColuna }: { marca: string; coluna: Estado; o
   );
 }
 
-const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 // No calendário o estado lê-se pelo ícone e pelo contorno, não só pela cor.
 const COR: Record<Estado, string> = {
   ideia: "border border-dashed border-muted/60 bg-surface text-muted",
@@ -132,9 +137,9 @@ const COR: Record<Estado, string> = {
 };
 const ICONE: Record<Estado, LucideIcon> = { ideia: Lightbulb, preparar: Pencil, aprovacao: Hourglass, pronto: Check, publicado: CheckCheck };
 
-function Calendario({ marca, onNovo }: { marca: string; onNovo: (data: string) => void }) {
+function Calendario({ marca, mesInicial, onNovo }: { marca: string; mesInicial: string | null; onNovo: (data: string) => void }) {
   const hoje = hojeEmLuanda();
-  const [mes, setMes] = useState(hoje.slice(0, 7));
+  const [mes, setMes] = useState(mesInicial ?? hoje.slice(0, 7));
   const [ano, m] = mes.split("-").map(Number);
   const primeiro = `${mes}-01`;
   const dias = new Date(Date.UTC(ano, m, 0)).getUTCDate();
@@ -162,7 +167,27 @@ function Calendario({ marca, onNovo }: { marca: string; onNovo: (data: string) =
       </div>
       {erro && !dados ? <ErroDeCarga erro={erro} onTentar={recarregar} /> : !dados ? <Carregar /> : (
         <>
-          {/* Telemóvel: os dias com posts, em lista. */}
+          {/* Telemóvel: o mês em pequeno, para criar um post num dia, e depois os dias com posts, em lista. */}
+          <div className="md:hidden">
+            <div className="grid grid-cols-7 gap-1 pb-1 text-center text-[11px] font-semibold text-muted" aria-hidden>
+              {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((d) => <span key={d}>{d}</span>)}
+            </div>
+            <div className="grid grid-cols-7 gap-1">
+              {celulas.map((dia, i) => {
+                if (!dia) return <span key={`v${i}`} />;
+                const n = porDia.get(dia)?.length ?? 0;
+                return (
+                  <button key={dia} type="button" disabled={dia < hoje} onClick={() => onNovo(`${dia}T11:00:00.000Z`)}
+                    aria-label={`Novo post a ${diaCurto(dia)}${n ? ` (já tem ${n})` : ""}`}
+                    className={`relative flex h-11 items-center justify-center rounded-lg text-sm font-semibold tabular-nums disabled:text-muted/60 ${dia === hoje ? "bg-accent text-on-accent" : dia > hoje ? "border border-line bg-surface" : ""}`}>
+                    {Number(dia.slice(8))}
+                    {n > 0 && <span aria-hidden className="absolute bottom-1 h-1.5 w-1.5 rounded-full bg-current" />}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="hint">Toque num dia para criar um post nesse dia. O ponto marca os dias que já têm posts.</p>
+          </div>
           <div className="space-y-3 md:hidden">
             {[...porDia.keys()].sort().map((dia) => (
               <section key={dia} className="space-y-2">

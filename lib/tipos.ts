@@ -152,6 +152,14 @@ export interface LinkAprovacao {
   contacto_email: string | null;
 }
 
+/** O que aconteceu ao enviar vários posts ao cliente de uma vez. */
+export interface LoteEnviado {
+  enviados: string[];
+  /** Os que ficaram onde estavam (um post vazio, por exemplo), com a razão. */
+  falhados: { id: string; titulo: string; motivo: string }[];
+  link: LinkAprovacao;
+}
+
 export interface Novidade {
   quando: string;
   tipo: "aprovado" | "alteracao" | string;

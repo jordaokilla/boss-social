@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api";
+import { doCampoData, paraCampoData } from "@/lib/formato";
 import { Folha } from "./Folha";
 import { Erro, useAccao, useCarga } from "./comum";
 
@@ -10,7 +11,7 @@ import { Erro, useAccao, useCarga } from "./comum";
 export function NovoPost({ aberta, onFechar, marca, data }: { aberta: boolean; onFechar: () => void; marca?: string | null; data?: string | null }) {
   return (
     <Folha aberta={aberta} titulo="Novo post" onFechar={onFechar}>
-      <Formulario marca={marca ?? null} data={data ?? null} />
+      {aberta && <Formulario marca={marca ?? null} data={data ?? null} />}
     </Folha>
   );
 }
@@ -20,6 +21,7 @@ function Formulario({ marca, data }: { marca: string | null; data: string | null
   const { dados: marcas, erro: erroDeCarga } = useCarga(() => api.marcas(), []);
   const [escolhida, setEscolhida] = useState<string>(marca ?? "");
   const [titulo, setTitulo] = useState("");
+  const [quando, setQuando] = useState(paraCampoData(data));
   const { ocupado, erro, fazer } = useAccao();
   if (erroDeCarga) return <Erro texto={erroDeCarga} />;
   if (!marcas) return <p className="text-sm text-muted">A carregar…</p>;
@@ -34,7 +36,8 @@ function Formulario({ marca, data }: { marca: string | null; data: string | null
   const id = escolhida || (marcas.length === 1 ? marcas[0].id : "");
   const criar = (estado: "ideia" | "preparar") =>
     fazer(async () => {
-      const p = await api.postGuardar({ marca_id: id, titulo: titulo.trim(), estado, ...(data ? { data } : {}) });
+      const dia = doCampoData(quando);
+      const p = await api.postGuardar({ marca_id: id, titulo: titulo.trim(), estado, ...(dia ? { data: dia } : {}) });
       router.push(`/post?p=${p.id}`);
     });
   return (
@@ -50,6 +53,11 @@ function Formulario({ marca, data }: { marca: string | null; data: string | null
         <label className="field-label" htmlFor="n-titulo">A ideia, em poucas palavras</label>
         <input id="n-titulo" className="field" value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={160} required placeholder="Por exemplo: promoção de sábado" autoFocus />
         <p className="hint">Só a agência vê isto. A legenda escreve-se a seguir.</p>
+      </div>
+      <div>
+        <label className="field-label" htmlFor="n-data">Quando se publica (opcional)</label>
+        <input id="n-data" type="datetime-local" className="field" value={quando} onChange={(e) => setQuando(e.target.value)} />
+        <p className="hint">Hora de Luanda. Pode marcar depois.</p>
       </div>
       <Erro texto={erro} />
       <div className="grid gap-2 sm:grid-cols-2">
