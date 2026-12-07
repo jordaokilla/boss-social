@@ -2,14 +2,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronLeft, CircleAlert, Copy, ExternalLink, ImagePlus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, CircleAlert, Copy, ExternalLink, Eye, ImagePlus, Sparkles, Trash2 } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { enderecoFicheiro } from "@/lib/config";
 import { ACEITA, apagarDoArmazenamento, carregarParaPost } from "@/lib/ficheiros";
 import { ESTADO_PUBLICACAO, FORMATO, REDE, doCampoData, haQuanto, jaPassou, paraCampoData, quando } from "@/lib/formato";
-import type { Eu, Formato, LinkAprovacao, Post as TPost, Publicacao, Rede } from "@/lib/tipos";
+import type { Eu, Formato, LinkAprovacao, Post as TPost, PostCliente, Publicacao, Rede } from "@/lib/tipos";
 import { Folha } from "@/components/Folha";
-import { Erro, ErroDeCarga, EstadoPill, Logo, useAccao } from "@/components/comum";
+import { Erro, ErroDeCarga, EstadoPill, Logo, useAccao, useCarga } from "@/components/comum";
+import { DatasRapidas } from "@/components/DatasRapidas";
+import { FalhaGuardar, SinalGuardar, useGuardarSozinho } from "@/components/GuardarSozinho";
+import { Cartao } from "@/components/ecras/Aprovar";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { DuplicarPost } from "@/components/DuplicarPost";
 import { PartilharLink } from "@/components/PartilharLink";
@@ -72,8 +75,14 @@ interface Campos {
   redes: Rede[];
   data: string;
   notas: string;
+  responsavel: string;
 }
-const camposDe = (p: TPost): Campos => ({ titulo: p.titulo, legenda: p.legenda ?? "", formato: p.formato, redes: p.redes, data: paraCampoData(p.data), notas: p.notas ?? "" });
+const camposDe = (p: TPost): Campos => ({
+  titulo: p.titulo, legenda: p.legenda ?? "", formato: p.formato, redes: p.redes, data: paraCampoData(p.data), notas: p.notas ?? "",
+  responsavel: p.responsavel?.id ?? "",
+});
+/** Como a base guarda: sem espaços nas pontas do título e das notas, e as redes por ordem. */
+const arrumar = (c: Campos): Campos => ({ ...c, titulo: c.titulo.trim(), notas: c.notas.trim(), redes: [...c.redes].sort() });
 
 function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: (p: TPost) => void; onAbrir: (id: string) => void }) {
   const router = useRouter();
@@ -85,12 +94,8 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
   const [apagar, setApagar] = useState(false);
   const [porOutroMeio, setPorOutroMeio] = useState(false);
   const [duplicar, setDuplicar] = useState(false);
-  const [guardado, setGuardado] = useState(false);
-  useEffect(() => {
-    if (!guardado) return;
-    const t = setTimeout(() => setGuardado(false), 2500);
-    return () => clearTimeout(t);
-  }, [guardado]);
+  const [comoCliente, setComoCliente] = useState(false);
+  const { dados: equipa } = useCarga(() => api.equipa(), []);
 
   const gestor = eu.papel === "gestor";
   const suspenso = eu.modulo !== "activo";
@@ -98,24 +103,31 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
   // À espera do cliente ou já aprovado, o que o cliente viu não muda sem voltar a «A preparar».
   const trancado = post.estado === "aprovacao" || post.estado === "pronto" || fechado;
   const pedeAprovacao = post.marca_completa?.aprovacao ?? true;
-  const orig = camposDe(post);
-  const sujo = JSON.stringify(orig) !== JSON.stringify(c);
-  const aplicar = (p: TPost) => { setPost(p); setC(camposDe(p)); };
+  // O que a pessoa escreve fica sempre no ecrã: o que a base devolve só actualiza o resto (estado, ficheiros, histórico).
+  const aplicar = (p: TPost) => setPost(p);
+  const ultimo = useRef(post);
+  useEffect(() => { ultimo.current = post; }, [post]);
 
-  const guardar = async (): Promise<TPost> => {
-    if (!sujo) return post;
+  // Guarda sozinho, pouco depois de a pessoa parar de escrever, e ao sair do ecrã.
+  const auto = useGuardarSozinho(arrumar(c), arrumar(camposDe(post)), async (novo, antes, vivo) => {
     const p = await api.postGuardar({
       id: post.id,
-      ...(c.titulo !== orig.titulo ? { titulo: c.titulo.trim() } : {}),
-      ...(c.legenda !== orig.legenda ? { legenda: c.legenda } : {}),
-      ...(c.formato !== orig.formato ? { formato: c.formato } : {}),
-      ...(JSON.stringify(c.redes) !== JSON.stringify(orig.redes) ? { redes: c.redes } : {}),
-      ...(c.data !== orig.data ? { data: doCampoData(c.data) } : {}),
-      ...(c.notas !== orig.notas ? { notas: c.notas } : {}),
+      ...(novo.titulo !== antes.titulo ? { titulo: novo.titulo } : {}),
+      ...(novo.legenda !== antes.legenda ? { legenda: novo.legenda } : {}),
+      ...(novo.formato !== antes.formato ? { formato: novo.formato } : {}),
+      ...(JSON.stringify(novo.redes) !== JSON.stringify(antes.redes) ? { redes: novo.redes } : {}),
+      ...(novo.data !== antes.data ? { data: doCampoData(novo.data) } : {}),
+      ...(novo.notas !== antes.notas ? { notas: novo.notas } : {}),
+      ...(novo.responsavel !== antes.responsavel ? { responsavel_id: novo.responsavel || null } : {}),
     });
-    aplicar(p);
-    setGuardado(true);
-    return p;
+    ultimo.current = p;
+    if (vivo) setPost(p);
+  }, !fechado && !!c.titulo.trim());
+  /** Guarda já o que faltar e devolve o post como ficou. */
+  const guardar = async (): Promise<TPost> => {
+    if (!c.titulo.trim()) throw new Error("Escreva a ideia do post em poucas palavras.");
+    await auto.agora();
+    return ultimo.current;
   };
   const mover = (estado: TPost["estado"], texto?: string) =>
     fazer(async () => {
@@ -142,7 +154,10 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
     <div className="mx-auto max-w-3xl space-y-4 pb-24">
       <div className="flex items-center justify-between gap-3">
         <Link href="/quadro" className="btn btn-ghost btn-sm"><ChevronLeft size={16} aria-hidden />Posts</Link>
-        <EstadoPill estado={post.estado} />
+        <div className="flex min-w-0 items-center gap-2.5">
+          <SinalGuardar estado={auto.estado} sujo={auto.sujo} />
+          <EstadoPill estado={post.estado} />
+        </div>
       </div>
       <Link href={`/marca?m=${post.marca_id}`} className="flex items-center gap-2.5">
         <Logo marca={post.marca} lado={32} />
@@ -187,6 +202,7 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
           <div>
             <label className="field-label" htmlFor="p-data">{fechado ? "Data marcada" : "Quando se publica"}</label>
             <input id="p-data" type="datetime-local" className="field" value={c.data} disabled={fechado} onChange={(e) => setC({ ...c, data: e.target.value })} />
+            {!fechado && <DatasRapidas valor={c.data} onMudar={(data) => setC({ ...c, data })} />}
             {!fechado && <p className="hint">Hora de Luanda. Pode ficar sem data.</p>}
           </div>
           <div>
@@ -214,6 +230,16 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
         </fieldset>
 
         <div>
+          <label className="field-label" htmlFor="p-resp">Quem trata</label>
+          <select id="p-resp" className="field" value={c.responsavel} disabled={fechado} onChange={(e) => setC({ ...c, responsavel: e.target.value })}>
+            <option value="">Ninguém em especial</option>
+            {post.responsavel && !(equipa ?? []).some((x) => x.user_id === post.responsavel!.id) && <option value={post.responsavel.id}>{post.responsavel.nome ?? "Outra pessoa"}</option>}
+            {(equipa ?? []).filter((x) => x.activo && x.papel).map((x) => <option key={x.user_id} value={x.user_id}>{x.nome ?? x.email}{x.user_id === eu.user_id ? " (eu)" : ""}</option>)}
+          </select>
+          <p className="hint">Aparece no cartão do post e no filtro «Os meus posts».</p>
+        </div>
+
+        <div>
           <label className="field-label" htmlFor="p-notas">Notas da agência</label>
           <textarea id="p-notas" className="field min-h-20" value={c.notas} maxLength={2000} disabled={fechado} onChange={(e) => setC({ ...c, notas: e.target.value })} placeholder="Referências, o que falta, quem trata do quê. O cliente não vê." />
         </div>
@@ -237,6 +263,7 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
                 onClick={async () => { if (await mover("aprovacao")) await abrirLink(); }}>
                 {ocupado ? "Um momento…" : "Enviar ao cliente para aprovar"}
               </button>
+              <button type="button" className="btn btn-ghost w-full" onClick={() => setComoCliente(true)}><Eye size={16} aria-hidden />Ver como o cliente vê</button>
               {gestor && <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={() => setPorOutroMeio(true)}>O cliente já aprovou por outro meio</button>}
               <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={() => mover("ideia")}>Voltar a ideia</button>
             </>
@@ -251,6 +278,7 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
             <>
               <p className="text-[15px]">À espera do cliente{post.pedido_em ? ` ${haQuanto(post.pedido_em)}` : ""}. Envie-lhe o link de aprovação.</p>
               <button type="button" className="btn btn-primary w-full" disabled={ocupado} onClick={abrirLink}>Ver o link para enviar ao cliente</button>
+              <button type="button" className="btn btn-ghost w-full" onClick={() => setComoCliente(true)}><Eye size={16} aria-hidden />Ver como o cliente vê</button>
               {gestor && <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={() => setPorOutroMeio(true)}>O cliente já aprovou por outro meio</button>}
               <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={() => mover("preparar")}>Trazer de volta para mudar</button>
             </>
@@ -293,21 +321,16 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
         )}
       </div>
 
-      {/* Guardar: aparece quando há alterações por guardar */}
-      {sujo && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur">
-          <div className="container-x flex max-w-3xl items-center justify-between gap-3 py-3">
-            <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => setC(orig)}>Desfazer</button>
-            <button type="button" className="btn btn-primary" disabled={ocupado || !c.titulo.trim()} onClick={() => fazer(guardar)}>{ocupado ? "A guardar…" : "Guardar alterações"}</button>
-          </div>
-        </div>
+      {!c.titulo.trim() && !fechado && (
+        <p className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 px-4 py-3 text-center text-sm font-medium text-danger backdrop-blur" role="alert">
+          Escreva a ideia do post para se guardar.
+        </p>
       )}
+      {c.titulo.trim() && <FalhaGuardar erro={auto.erro} onTentar={() => void auto.agora().catch(() => {})} />}
 
-      {guardado && !sujo && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-20 flex justify-center px-4 sm:bottom-6" role="status">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-strong px-4 py-2 text-sm font-semibold text-on-strong shadow-lg"><Check size={15} aria-hidden />Alterações guardadas</span>
-        </div>
-      )}
+      <Folha aberta={comoCliente} titulo="Como o cliente vê" onFechar={() => setComoCliente(false)}>
+        {comoCliente && <ComoOClienteVe post={post} campos={c} agencia={eu.agencia?.nome ?? null} />}
+      </Folha>
 
       <Folha aberta={!!link} titulo="Enviar ao cliente" onFechar={() => setLink(null)}>
         {link && <PartilharLink link={link} marca={post.marca?.nome ?? "a marca"} />}
@@ -384,9 +407,23 @@ function Ficheiros({ eu, post, aplicar, trancado, onErro }: { eu: Eu; post: TPos
       setOcupado(false);
     }
   };
-  const trocar = async (i: number, j: number) => {
+  const [porCima, setPorCima] = useState(false);
+  const [arrasto, setArrasto] = useState<number | null>(null);
+  const [alvo, setAlvo] = useState<number | null>(null);
+  const trocar = (i: number, j: number) => {
     const ordem = lista.map((f) => f.id);
     [ordem[i], ordem[j]] = [ordem[j], ordem[i]];
+    return ordenar(ordem);
+  };
+  /** Leva o ficheiro da posição «de» para a posição «para» (arrastado com o rato). */
+  const levar = (de: number, para: number) => {
+    if (de === para) return;
+    const ordem = lista.map((f) => f.id);
+    const [x] = ordem.splice(de, 1);
+    ordem.splice(para, 0, x);
+    return ordenar(ordem);
+  };
+  const ordenar = async (ordem: string[]) => {
     setOcupado(true);
     try {
       aplicar(await api.ficheirosOrdenar(post.id, ordem));
@@ -397,18 +434,47 @@ function Ficheiros({ eu, post, aplicar, trancado, onErro }: { eu: Eu; post: TPos
     }
   };
 
+  const cabem = 20 - lista.length - aCarregar.length;
+  // Ficheiros largados do computador (e não um ficheiro do próprio post a mudar de lugar).
+  const vemDeFora = (e: React.DragEvent) => arrasto === null && e.dataTransfer.types.includes("Files");
+
   return (
-    <div>
+    <div
+      onDragOver={(e) => { if (trancado || !vemDeFora(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setPorCima(true); }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPorCima(false); }}
+      onDrop={(e) => {
+        if (trancado || !vemDeFora(e)) return;
+        e.preventDefault();
+        setPorCima(false);
+        const fs = Array.from(e.dataTransfer.files);
+        if (fs.length > cabem) onErro(`Cabem mais ${Math.max(0, cabem)} ficheiros neste post.`);
+        if (fs.length && cabem > 0) void carregar(fs.slice(0, cabem));
+      }}
+      className={`relative rounded-2xl transition-colors ${porCima ? "bg-accent-soft outline-2 outline-offset-4 outline-accent outline-dashed" : ""}`}
+    >
       <p className="field-label">Imagens e vídeo</p>
+      {porCima && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-accent-soft/90">
+          <p className="inline-flex items-center gap-2 text-[15px] font-bold text-accent-text"><ImagePlus size={20} aria-hidden />Largue aqui para juntar ao post</p>
+        </div>
+      )}
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
         {lista.map((f, i) => {
           const url = enderecoFicheiro(f);
+          const mexe = !trancado && !ocupado && lista.length > 1;
           return (
-            <figure key={f.id} className="group relative aspect-square overflow-hidden rounded-xl border border-line bg-divider">
+            <figure key={f.id}
+              draggable={mexe}
+              onDragStart={(e) => { setArrasto(i); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", f.id); }}
+              onDragEnd={() => { setArrasto(null); setAlvo(null); }}
+              onDragOver={(e) => { if (arrasto === null) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; setAlvo(i); }}
+              onDrop={(e) => { if (arrasto === null) return; e.preventDefault(); const de = arrasto; setArrasto(null); setAlvo(null); void levar(de, i); }}
+              title={mexe ? "Arraste para mudar a ordem" : undefined}
+              className={`group relative aspect-square overflow-hidden rounded-xl border bg-divider ${mexe ? "cursor-grab active:cursor-grabbing" : ""} ${arrasto === i ? "opacity-40" : ""} ${alvo === i && arrasto !== i ? "border-accent ring-2 ring-accent" : "border-line"}`}>
               {f.tipo === "video"
                 ? <video src={`${url}#t=0.1`} controls playsInline preload="metadata" className="h-full w-full object-cover" />
                 // eslint-disable-next-line @next/next/no-img-element
-                : <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Ficheiro ${i + 1}`} loading="lazy" className="h-full w-full object-cover" /></a>}
+                : <a href={url} target="_blank" rel="noreferrer" draggable={false}><img src={url} alt={`Ficheiro ${i + 1}`} draggable={false} loading="lazy" className="h-full w-full object-cover" /></a>}
               {lista.length > 1 && <span className="absolute top-1 left-1 rounded-md bg-black/65 px-1.5 text-[11px] font-bold text-white tabular-nums">{i + 1}</span>}
               {!trancado && (
                 <figcaption className="absolute inset-x-1 bottom-1 flex justify-between gap-1">
@@ -428,7 +494,7 @@ function Ficheiros({ eu, post, aplicar, trancado, onErro }: { eu: Eu; post: TPos
             <span className="h-1.5 w-full overflow-hidden rounded-full bg-line"><span className="block h-full bg-accent transition-all" style={{ width: `${Math.round(a.p * 100)}%` }} /></span>
           </div>
         ))}
-        {!trancado && lista.length + aCarregar.length < 20 && (
+        {!trancado && cabem > 0 && (
           <button type="button" disabled={ocupado} onClick={() => entrada.current?.click()}
             className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-line text-sm font-semibold text-muted hover:border-muted disabled:opacity-60">
             <ImagePlus size={22} aria-hidden />Carregar
@@ -437,7 +503,12 @@ function Ficheiros({ eu, post, aplicar, trancado, onErro }: { eu: Eu; post: TPos
       </div>
       {lista.length === 0 && aCarregar.length === 0 && trancado && <p className="text-sm text-muted">Sem ficheiros.</p>}
       <input ref={entrada} type="file" accept={ACEITA} multiple hidden onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; if (fs.length) void carregar(fs); }} />
-      {!trancado && <p className="hint">Carregue o post já feito: imagens (JPEG, PNG) ou vídeo (MP4, MOV até 300 MB). Várias imagens fazem um carrossel.</p>}
+      {!trancado && (
+        <p className="hint">
+          Carregue o post já feito: imagens (JPEG, PNG) ou vídeo (MP4, MOV até 300 MB). Várias imagens fazem um carrossel.
+          <span className="hidden lg:inline"> No computador, pode largar os ficheiros aqui e arrastar as imagens para mudar a ordem.</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -571,5 +642,36 @@ function Historico({ post, aplicar }: { post: TPost; aplicar: (p: TPost) => void
       </ol>
       {post.criado_por && <p className="mt-3 text-xs text-muted">Criado por {post.criado_por}, {quando(post.criado_em)}{post.origem && post.origem !== "app" ? ` · ${post.origem === "mcp" ? "por assistente (MCP)" : post.origem}` : ""}.</p>}
     </section>
+  );
+}
+
+/** O post como o cliente o vai ver no link de aprovação, com o que está agora no ecrã (mesmo antes de guardar). */
+function ComoOClienteVe({ post, campos, agencia }: { post: TPost; campos: Campos; agencia: string | null }) {
+  const visto: PostCliente = {
+    id: post.id,
+    legenda: campos.legenda.trim() || null,
+    formato: campos.formato,
+    redes: campos.redes,
+    data: doCampoData(campos.data),
+    estado: "aprovacao",
+    alteracao: null,
+    pedido_em: null,
+    aprovado_em: null,
+    aprovado_por: null,
+    publicado_em: null,
+    ficheiros: post.lista_ficheiros.map((f) => ({ caminho: f.caminho, tipo: f.tipo, largura: f.largura, altura: f.altura, url: f.url ?? null })),
+  };
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-3">
+        <Logo marca={post.marca} lado={40} />
+        <div className="min-w-0">
+          <p className="truncate font-bold">{post.marca?.nome ?? "Cliente"}</p>
+          {agencia && <p className="truncate text-sm text-muted">Enviado por {agencia}</p>}
+        </div>
+      </div>
+      <Cartao post={visto} />
+      <p className="hint">O cliente vê também os botões «Aprovar» e «Pedir alteração». O título e as notas da agência não lhe aparecem.</p>
+    </div>
   );
 }

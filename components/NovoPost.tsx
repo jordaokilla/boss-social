@@ -6,6 +6,8 @@ import { api } from "@/lib/api";
 import { doCampoData, paraCampoData } from "@/lib/formato";
 import { Folha } from "./Folha";
 import { Erro, useAccao, useCarga } from "./comum";
+import { DatasRapidas } from "./DatasRapidas";
+import { useSessao } from "@/lib/sessao";
 
 /** Criar um post: escolhe-se o cliente e escreve-se a ideia em poucas palavras. O resto faz-se no ecrã do post. */
 export function NovoPost({ aberta, onFechar, marca, data }: { aberta: boolean; onFechar: () => void; marca?: string | null; data?: string | null }) {
@@ -22,6 +24,8 @@ function Formulario({ marca, data }: { marca: string | null; data: string | null
   const [escolhida, setEscolhida] = useState<string>(marca ?? "");
   const [titulo, setTitulo] = useState("");
   const [quando, setQuando] = useState(paraCampoData(data));
+  const sessao = useSessao();
+  const eu = sessao.estado.fase === "pronto" ? sessao.estado.eu : null;
   const { ocupado, erro, fazer } = useAccao();
   if (erroDeCarga) return <Erro texto={erroDeCarga} />;
   if (!marcas) return <p className="text-sm text-muted">A carregar…</p>;
@@ -37,7 +41,7 @@ function Formulario({ marca, data }: { marca: string | null; data: string | null
   const criar = (estado: "ideia" | "preparar") =>
     fazer(async () => {
       const dia = doCampoData(quando);
-      const p = await api.postGuardar({ marca_id: id, titulo: titulo.trim(), estado, ...(dia ? { data: dia } : {}) });
+      const p = await api.postGuardar({ marca_id: id, titulo: titulo.trim(), estado, ...(dia ? { data: dia } : {}), ...(eu ? { responsavel_id: eu.user_id } : {}) });
       router.push(`/post?p=${p.id}`);
     });
   return (
@@ -57,6 +61,7 @@ function Formulario({ marca, data }: { marca: string | null; data: string | null
       <div>
         <label className="field-label" htmlFor="n-data">Quando se publica (opcional)</label>
         <input id="n-data" type="datetime-local" className="field" value={quando} onChange={(e) => setQuando(e.target.value)} />
+        <DatasRapidas valor={quando} onMudar={setQuando} />
         <p className="hint">Hora de Luanda. Pode marcar depois.</p>
       </div>
       <Erro texto={erro} />

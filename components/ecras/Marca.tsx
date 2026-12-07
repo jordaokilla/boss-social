@@ -12,6 +12,7 @@ import { EnviarAoCliente } from "@/components/EnviarAoCliente";
 import { Folha } from "@/components/Folha";
 import { Erro, ErroDeCarga, Logo, useAccao, useCarga } from "@/components/comum";
 import { Carregar, Moldura } from "@/components/Moldura";
+import { FalhaGuardar, SinalGuardar, useGuardarSozinho } from "@/components/GuardarSozinho";
 import { NovoPost } from "@/components/NovoPost";
 import { PartilharLink } from "@/components/PartilharLink";
 import { PlanoDoMes } from "@/components/PlanoDoMes";
@@ -171,12 +172,15 @@ function Ficha({ eu, marca, onGuardada }: { eu: Eu; marca: TMarca; onGuardada: (
   });
   const [c, setC] = useState(de(marca));
   const { ocupado, erro, setErro, fazer } = useAccao();
-  const [guardado, setGuardado] = useState(false);
   const [arquivar, setArquivar] = useState(false);
   const ficheiro = useRef<HTMLInputElement>(null);
   const { dados: clientes } = useCarga(() => api.clientesBoss(), []);
-  const sujo = JSON.stringify(de(marca)) !== JSON.stringify(c);
-  const muda = <K extends keyof typeof c>(k: K, v: (typeof c)[K]) => { setC({ ...c, [k]: v }); setGuardado(false); };
+  const muda = <K extends keyof typeof c>(k: K, v: (typeof c)[K]) => setC((antes) => ({ ...antes, [k]: v }));
+  const arrumar = (x: typeof c): Omit<DadosMarca, "id"> => ({ ...x, cores: x.cores.filter((y) => HEX.test(y)), client_id: x.client_id || null });
+  // Guarda sozinho, pouco depois de a pessoa parar de escrever, e ao sair da ficha.
+  const auto = useGuardarSozinho(arrumar(c), arrumar(de(marca)), async (novo) => {
+    onGuardada(await api.marcaGuardar({ id: marca.id, ...novo }));
+  }, !!c.nome.trim());
   const texto = (k: "sobre" | "tom" | "publico" | "evitar", rotulo: string, exemplo: string, linhas = "min-h-20") => (
     <div>
       <label className="field-label" htmlFor={`f-${k}`}>{rotulo}</label>
@@ -185,19 +189,17 @@ function Ficha({ eu, marca, onGuardada }: { eu: Eu; marca: TMarca; onGuardada: (
   );
 
   return (
-    <form className="space-y-4" onSubmit={(e) => {
-      e.preventDefault();
-      void fazer(async () => {
-        const p: DadosMarca = { id: marca.id, ...c, cores: c.cores.filter((x) => HEX.test(x)), client_id: c.client_id || null };
-        onGuardada(await api.marcaGuardar(p));
-        setGuardado(true);
-      });
-    }}>
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void auto.agora().catch(() => {}); }}>
+      <div className="flex min-h-5 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <p className="text-sm text-muted">O que escrever aqui guarda-se sozinho.</p>
+        <SinalGuardar estado={auto.estado} sujo={auto.sujo} />
+      </div>
       <section className="card space-y-4 p-4 sm:p-5">
         <h2 className="font-display text-base font-bold">Identidade</h2>
         <div>
           <label className="field-label" htmlFor="f-nome">Nome</label>
           <input id="f-nome" className="field" value={c.nome} maxLength={120} required onChange={(e) => muda("nome", e.target.value)} />
+          {!c.nome.trim() && <p className="mt-1 text-sm font-medium text-danger">Escreva o nome do cliente para se guardar.</p>}
         </div>
         <div>
           <p className="field-label">Logótipo</p>
@@ -294,9 +296,9 @@ function Ficha({ eu, marca, onGuardada }: { eu: Eu; marca: TMarca; onGuardada: (
       </section>
 
       <Erro texto={erro} />
+      <FalhaGuardar erro={auto.erro} onTentar={() => void auto.agora().catch(() => {})} />
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" className="btn btn-primary" disabled={ocupado || !sujo || !c.nome.trim()}>{ocupado ? "A guardar…" : "Guardar"}</button>
-        {guardado && !sujo && <span className="text-sm font-semibold text-success" role="status">Guardado.</span>}
+        <SinalGuardar estado={auto.estado} sujo={auto.sujo} />
         {eu.papel === "gestor" && (
           <button type="button" className="btn btn-ghost ml-auto" onClick={() => (marca.activo ? setArquivar(true) : void fazer(async () => onGuardada(await api.marcaArquivar(marca.id, false))))}>
             {marca.activo ? "Arquivar cliente" : "Tirar do arquivo"}
