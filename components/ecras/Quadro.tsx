@@ -118,7 +118,7 @@ function Conteudo({ eu }: { eu: Eu }) {
         </label>
       </div>
       {vista === "quadro"
-        ? <Colunas eu={eu} marca={marca} marcas={marcas ?? []} cliente={marcas?.find((x) => x.id === marca) ?? null} coluna={coluna} onColuna={setColuna} filtro={filtro} />
+        ? <Colunas eu={eu} marca={marca} marcas={marcas ?? []} cliente={marcas?.find((x) => x.id === marca) ?? (marcas?.length === 1 ? marcas[0] : null)} coluna={coluna} onColuna={setColuna} filtro={filtro} />
         : <Calendario key={mesInicial ?? "hoje"} marca={marca} mesInicial={mesInicial} onNovo={(data) => setNovo({ data })} filtro={filtro} />}
       <NovoPost aberta={!!novo} onFechar={() => setNovo(null)} marca={marca || null} data={novo?.data ?? null} />
     </div>
@@ -129,7 +129,7 @@ function Colunas({ eu, marca, marcas, cliente, coluna, onColuna, filtro }: {
   eu: Eu;
   marca: string;
   marcas: Marca[];
-  /** O cliente escolhido no filtro (nulo com «Todos os clientes»). */
+  /** O cliente escolhido no filtro, ou o único que a agência tem (nulo com «Todos os clientes»). */
   cliente: Marca | null;
   coluna: Estado;
   onColuna: (c: Estado) => void;
@@ -206,7 +206,8 @@ function Colunas({ eu, marca, marcas, cliente, coluna, onColuna, filtro }: {
   );
   return (
     <>
-      {cliente && <EnviarAoCliente marca={cliente} posts={dados} onFeito={recarregar} />}
+      {/* Com um só cliente não há filtro para escolher: o «Enviar ao cliente» aparece na mesma, com os posts dele. */}
+      {cliente && <EnviarAoCliente marca={cliente} posts={dados.filter((p) => p.marca_id === cliente.id)} onFeito={recarregar} />}
       {/* No telemóvel vê-se uma coluna de cada vez; no computador, as quatro lado a lado. */}
       <div role="tablist" aria-label="Estado" className="flex gap-1.5 overflow-x-auto pb-1">
         <button type="button" role="tab" aria-selected={!publicados} onClick={() => onColuna("preparar")} className={`tab hidden lg:inline-flex ${!publicados ? "tab-on" : ""}`}>Em curso</button>

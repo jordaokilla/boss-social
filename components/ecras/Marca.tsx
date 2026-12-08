@@ -309,6 +309,7 @@ function Ficha({ eu, marca, onGuardada }: { eu: Eu; marca: TMarca; onGuardada: (
 
       <Folha aberta={arquivar} titulo="Arquivar este cliente?" onFechar={() => setArquivar(false)}>
         <p className="text-[15px] text-muted">O cliente e os posts deixam de aparecer nas listas e o link de aprovação deixa de mostrar posts novos. Nada se apaga: pode tirá-lo do arquivo quando quiser.</p>
+        <div className="mt-3"><Erro texto={erro} /></div>
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
           <button type="button" className="btn btn-danger" disabled={ocupado} onClick={() => fazer(async () => { await api.marcaArquivar(marca.id, true); router.replace("/marcas"); })}>Arquivar</button>
           <button type="button" className="btn btn-ghost" onClick={() => setArquivar(false)}>Cancelar</button>
