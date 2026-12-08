@@ -158,3 +158,22 @@ body {
     @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
   }
 }
+
+/* Impressão e PDF (relatório do mês): sempre em claro, sem a moldura da aplicação. */
+@media print {
+  :root:root:root,
+  :root:root:root[data-tema] {
+    --bg: 0 0% 100%;
+    --surface: 0 0% 100%;
+    --ink: 0 0% 9%;
+    --muted: 60 2% 38%;
+    --line: 43 13% 85%;
+    --divider: 40 18% 93%;
+    --accent-soft: 39 88% 94%;
+    --accent-text: 31 92% 37%;
+    --strong: 0 0% 9%;
+    --on-strong: 0 0% 100%;
+  }
+  body { background: white; }
+  @page { margin: 14mm; }
+}

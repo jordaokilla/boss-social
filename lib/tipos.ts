@@ -230,3 +230,26 @@ export interface Aprovacao {
   em_alteracao: PostCliente[];
   aprovados: PostCliente[];
 }
+
+/** O relatório do mês de um cliente: o que saiu, com os links, para a agência mostrar o trabalho. */
+export interface RelatorioMes {
+  mes: string;
+  agencia: string;
+  marca: { id: string; nome: string; logo: string | null; cor: string | null; redes: Rede[]; aprovacao: boolean; activo: boolean };
+  publicados: {
+    id: string;
+    legenda: string | null;
+    formato: Formato;
+    redes: Rede[];
+    publicado_em: string;
+    aprovado_por: string | null;
+    capa: Capa | null;
+    ficheiros: number;
+    links: { rede: Rede; link: string }[];
+  }[];
+  por_rede: Partial<Record<Rede, number>>;
+  aprovados: number;
+  alteracoes: number;
+  a_espera: number;
+  mes_seguinte: number;
+}
