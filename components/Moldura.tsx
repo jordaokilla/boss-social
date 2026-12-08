@@ -110,12 +110,12 @@ export function Moldura({ papeis = ["gestor", "criador"], children }: { papeis?:
   return (
     <>
       {BASE_DE_TESTES && (
-        <p className="bg-strong px-4 py-1 text-center text-xs font-semibold text-on-strong">Base de testes · nada aqui é publicado nas redes a sério</p>
+        <p className="bg-strong px-4 py-1 text-center text-xs font-semibold text-on-strong print:hidden">Base de testes · nada aqui é publicado nas redes a sério</p>
       )}
       {eu.demonstracao && (
-        <p className="bg-strong px-4 py-1 text-center text-xs font-semibold text-on-strong">Demonstração · agência e clientes de exemplo</p>
+        <p className="bg-strong px-4 py-1 text-center text-xs font-semibold text-on-strong print:hidden">Demonstração · agência e clientes de exemplo</p>
       )}
-      <header className="sticky top-0 z-30 border-b border-line bg-surface">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface print:hidden">
         <div className="container-x flex h-14 items-center justify-between gap-3">
           <Link href="/hoje" className="flex min-w-0 items-center gap-2.5">
             <Image src="/boss.png" alt="BOSS" width={96} height={96} className="h-8 w-8 rounded-lg" />
@@ -139,7 +139,7 @@ export function Moldura({ papeis = ["gestor", "criador"], children }: { papeis?:
         <Navegacao eu={eu} />
       </header>
       {eu.modulo === "suspenso" && (
-        <div className="border-b border-line bg-danger-soft" role="status">
+        <div className="border-b border-line bg-danger-soft print:hidden" role="status">
           <p className="container-x py-2.5 text-sm font-medium text-danger">
             O plano da empresa já não inclui o BOSS Social. Pode consultar o que já fez, mas não criar posts nem publicar.{" "}
             {eu.gere_empresa ? <a className="font-bold underline" href={PLANOS_DO_BOSS}>Renovar ou subir de plano</a> : "Fale com o dono ou um gestor da empresa."}

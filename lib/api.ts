@@ -2,6 +2,7 @@
 import { supabase } from "./supabase";
 import { SUPABASE_KEY, SUPABASE_URL } from "./config";
 import type {
+  RelatorioMes,
   Aprovacao, ClienteBoss, Estado, Eu, Formato, Ligacao, LinkAprovacao, LoteEnviado, Marca, MembroEquipa, Novidade, Painel, Papel,
   Post, PostResumo, Rede,
 } from "./tipos";
@@ -107,6 +108,8 @@ export const api = {
   marcaGuardar: (p: DadosMarca) => rpc<Marca>("marca_guardar", { p }),
   marcaArquivar: (id: string, arquivar = true) => rpc<Marca>("marca_arquivar", { p_marca: id, p_arquivar: arquivar }),
   clientesBoss: (busca?: string) => rpc<ClienteBoss[]>("clientes_boss", { p_busca: busca ?? null }),
+  /** O relatório do mês («AAAA-MM») de um cliente. */
+  relatorioMes: (marca: string, mes: string) => rpc<RelatorioMes>("relatorio_mes", { p_marca: marca, p_mes: mes }),
   marcaLink: (id: string, novo = false) => rpc<LinkAprovacao>("marca_link", { p_marca: id, p_novo: novo }),
 
   // --- posts

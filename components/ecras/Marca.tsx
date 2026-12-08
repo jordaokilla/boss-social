@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarRange, Check, ChevronLeft, Plus, Sparkles, X } from "lucide-react";
+import { CalendarRange, Check, FileBarChart, ChevronLeft, Plus, Sparkles, X } from "lucide-react";
 import { api, mensagem, type DadosMarca } from "@/lib/api";
 import { carregarLogo } from "@/lib/ficheiros";
 import { FORMATO, REDE } from "@/lib/formato";
@@ -87,6 +87,7 @@ function Posts({ marca }: { marca: TMarca }) {
         {marca.activo && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIdeias(true)}><Sparkles size={15} aria-hidden />Ideias do BOSS AI</button>}
         <Link href={`/quadro?m=${marca.id}`} className="btn btn-ghost btn-sm">Ver no quadro</Link>
         <Link href={`/quadro?m=${marca.id}&v=calendario`} className="btn btn-ghost btn-sm">Ver no calendário</Link>
+        <Link href={`/relatorio?m=${marca.id}`} className="btn btn-ghost btn-sm col-span-2"><FileBarChart size={15} aria-hidden />Relatório do mês</Link>
       </div>
       <EnviarAoCliente marca={marca} posts={dados} onFeito={recarregar} />
       {dados.length === 0 && <p className="card p-5 text-center text-[15px] text-muted">Ainda sem posts para este cliente.</p>}

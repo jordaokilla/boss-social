@@ -51,6 +51,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   arrastar entre colunas (as mesmas passagens que `post_mover` deixa) e no calendário para outro dia (à mesma hora).
   No post: largar ficheiros em cima e arrastar para ordenar o carrossel; «Ver como o cliente vê» usa o `Cartao` de
   `Aprovar.tsx`.
+- Relatório do mês por cliente (`/relatorio?m=<marca>&mes=AAAA-MM`, `components/ecras/Relatorio.tsx`, função
+  `relatorio_mes`): o que saiu no mês com os links de cada rede, por rede, aprovados e alterações pedidas, e o que já
+  está marcado para o mês seguinte. Sem o título nem as notas da agência. A agência envia o resumo do seu WhatsApp ou
+  e-mail, ou guarda em PDF (a impressão sai sempre em claro e sem a moldura).
 - Português de Angola formal, com palavras simples.
 - As provas da base correm em `base-de-testes/provas_*.mjs`, contra a base de testes, com as contas de
   `01_dados_agencia.sql` (a senha vem da variável `SENHA`, nunca fica no repositório). `dados_de_exemplo.mjs` arquiva o
