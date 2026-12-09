@@ -156,8 +156,10 @@ export function Aprovar() {
 
       <Folha aberta={tudo} titulo={`Aprovar os ${espera.length} posts?`} onFechar={() => setTudo(false)}>
         <p className="text-[15px] text-muted">Ficam todos prontos para publicar nas datas indicadas. Se quiser mudar algum, feche e peça a alteração nesse post.</p>
+        {/* Se falhar, a folha fica aberta e o erro vê-se aqui (por trás da folha não se via). */}
+        <div className="mt-3"><Erro texto={erroAccao} /></div>
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
-          <button type="button" className="btn btn-primary" disabled={ocupado} onClick={async () => { await decidir(() => cliente.aprovarTudo(codigo, nome.trim() || null)); setTudo(false); }}>
+          <button type="button" className="btn btn-primary" disabled={ocupado} onClick={async () => { if (await decidir(() => cliente.aprovarTudo(codigo, nome.trim() || null))) setTudo(false); }}>
             {ocupado ? "A aprovar…" : "Aprovar todos"}
           </button>
           <button type="button" className="btn btn-ghost" onClick={() => setTudo(false)}>Cancelar</button>

@@ -371,7 +371,9 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
 
 function Ficheiros({ eu, post, aplicar, trancado, onErro }: { eu: Eu; post: TPost; aplicar: (p: TPost) => void; trancado: boolean; onErro: (e: string | null) => void }) {
   const entrada = useRef<HTMLInputElement>(null);
-  const [aCarregar, setACarregar] = useState<{ nome: string; p: number }[]>([]);
+  // Cada ficheiro a carregar tem a sua chave: dois ficheiros com o mesmo nome (por exemplo «image.jpg») não se confundem.
+  const [aCarregar, setACarregar] = useState<{ chave: number; nome: string; p: number }[]>([]);
+  const proxima = useRef(0);
   const [ocupado, setOcupado] = useState(false);
   const lista = post.lista_ficheiros;
 
@@ -380,14 +382,15 @@ function Ficheiros({ eu, post, aplicar, trancado, onErro }: { eu: Eu; post: TPos
     setOcupado(true);
     try {
       for (const f of ficheiros) {
-        setACarregar((a) => [...a, { nome: f.name, p: 0 }]);
+        const chave = ++proxima.current;
+        setACarregar((a) => [...a, { chave, nome: f.name, p: 0 }]);
         try {
-          const r = await carregarParaPost(eu.company_id!, post.id, f, (p) => setACarregar((a) => a.map((x) => (x.nome === f.name ? { ...x, p } : x))));
+          const r = await carregarParaPost(eu.company_id!, post.id, f, (p) => setACarregar((a) => a.map((x) => (x.chave === chave ? { ...x, p } : x))));
           aplicar(r.junto ? await api.post(post.id) : await api.ficheiroRegistar(post.id, r.dados));
         } catch (err) {
           onErro(mensagem(err));
         } finally {
-          setACarregar((a) => a.filter((x) => x.nome !== f.name));
+          setACarregar((a) => a.filter((x) => x.chave !== chave));
         }
       }
     } finally {
@@ -489,7 +492,7 @@ function Ficheiros({ eu, post, aplicar, trancado, onErro }: { eu: Eu; post: TPos
           );
         })}
         {aCarregar.map((a) => (
-          <div key={a.nome} className="flex aspect-square flex-col items-center justify-center gap-2 rounded-xl border border-line bg-divider p-2 text-center" role="status">
+          <div key={a.chave} className="flex aspect-square flex-col items-center justify-center gap-2 rounded-xl border border-line bg-divider p-2 text-center" role="status">
             <span className="text-xs font-semibold text-muted">A carregar… {Math.round(a.p * 100)}%</span>
             <span className="h-1.5 w-full overflow-hidden rounded-full bg-line"><span className="block h-full bg-accent transition-all" style={{ width: `${Math.round(a.p * 100)}%` }} /></span>
           </div>

@@ -189,6 +189,7 @@ function Contas() {
         <p className="text-[15px] text-muted">
           O BOSS Social deixa de publicar por «{apagar?.nome}». Os posts já agendados nestas contas passam a publicar-se à mão. Pode voltar a ligá-la quando quiser.
         </p>
+        <div className="mt-3"><Erro texto={accao.erro} /></div>
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
           <button type="button" className="btn btn-danger" disabled={accao.ocupado}
             onClick={() => accao.fazer(async () => { if (apagar) setDados(await api.ligacaoApagar(apagar.id)); setApagar(null); })}>Desligar</button>
