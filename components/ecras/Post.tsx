@@ -7,6 +7,7 @@ import { api, mensagem } from "@/lib/api";
 import { enderecoFicheiro } from "@/lib/config";
 import { ACEITA, apagarDoArmazenamento, carregarParaPost } from "@/lib/ficheiros";
 import { ESTADO_PUBLICACAO, FORMATO, REDE, doCampoData, haQuanto, jaPassou, paraCampoData, quando } from "@/lib/formato";
+import { NOME_DA_REDE, REDES, legendaPara, mensagemAcima, redesAcima, temVersao, type LegendasRede } from "@/lib/limites";
 import type { Eu, Formato, LinkAprovacao, Post as TPost, PostCliente, Publicacao, Rede } from "@/lib/tipos";
 import { Folha } from "@/components/Folha";
 import { Erro, ErroDeCarga, EstadoPill, Logo, useAccao, useCarga } from "@/components/comum";
@@ -14,8 +15,9 @@ import { DatasRapidas } from "@/components/DatasRapidas";
 import { FalhaGuardar, SinalGuardar, useGuardarSozinho } from "@/components/GuardarSozinho";
 import { Cartao } from "@/components/ecras/Aprovar";
 import { Carregar, Moldura } from "@/components/Moldura";
+import { ContadoresRedes, Encurtar, VersaoDaRede, idVersao, principalNaoCabe } from "@/components/VersoesPorRede";
 import { DuplicarPost } from "@/components/DuplicarPost";
-import { PartilharLink } from "@/components/PartilharLink";
+import { BotaoCopiar, PartilharLink } from "@/components/PartilharLink";
 import { PublicarAMao } from "@/components/PublicarAMao";
 
 export function Post() {
@@ -71,6 +73,8 @@ function Abrir({ eu }: { eu: Eu }) {
 interface Campos {
   titulo: string;
   legenda: string;
+  /** A versão da legenda de cada rede que a tem (a do X, por exemplo); as outras redes usam a principal. */
+  legendas_rede: LegendasRede;
   formato: Formato;
   redes: Rede[];
   data: string;
@@ -78,11 +82,14 @@ interface Campos {
   responsavel: string;
 }
 const camposDe = (p: TPost): Campos => ({
-  titulo: p.titulo, legenda: p.legenda ?? "", formato: p.formato, redes: p.redes, data: paraCampoData(p.data), notas: p.notas ?? "",
-  responsavel: p.responsavel?.id ?? "",
+  titulo: p.titulo, legenda: p.legenda ?? "", legendas_rede: p.legendas_rede ?? {}, formato: p.formato, redes: p.redes,
+  data: paraCampoData(p.data), notas: p.notas ?? "", responsavel: p.responsavel?.id ?? "",
 });
-/** Como a base guarda: sem espaços nas pontas do título e das notas, e as redes por ordem. */
-const arrumar = (c: Campos): Campos => ({ ...c, titulo: c.titulo.trim(), notas: c.notas.trim(), redes: [...c.redes].sort() });
+/** Como a base guarda: sem espaços nas pontas do título e das notas, as redes por ordem e sem versões em branco. */
+const arrumar = (c: Campos): Campos => ({
+  ...c, titulo: c.titulo.trim(), notas: c.notas.trim(), redes: [...c.redes].sort(),
+  legendas_rede: Object.fromEntries(REDES.filter((r) => temVersao(c, r)).map((r) => [r, c.legendas_rede[r]])),
+});
 
 function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: (p: TPost) => void; onAbrir: (id: string) => void }) {
   const router = useRouter();
@@ -95,6 +102,10 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
   const [porOutroMeio, setPorOutroMeio] = useState(false);
   const [duplicar, setDuplicar] = useState(false);
   const [comoCliente, setComoCliente] = useState(false);
+  // As versões por rede que a pessoa abriu (as que a legenda principal não cabe abrem sozinhas) e a do BOSS AI.
+  const [abertas, setAbertas] = useState<Rede[]>([]);
+  const [encurtar, setEncurtar] = useState<Rede | null>(null);
+  const [tentou, setTentou] = useState(false);
   const { dados: equipa } = useCarga(() => api.equipa(), []);
 
   const gestor = eu.papel === "gestor";
@@ -107,6 +118,15 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
   const aplicar = (p: TPost) => setPost(p);
   const ultimo = useRef(post);
   useEffect(() => { ultimo.current = post; }, [post]);
+  // Os limites de cada rede contam com o que está no ecrã (o TikTok aceita menos num vídeo).
+  const temVideo = post.lista_ficheiros.some((f) => f.tipo === "video");
+  const acima = redesAcima(c, temVideo);
+  // Depois de a pessoa tentar enviar com uma rede acima do limite, o aviso fica até tudo caber.
+  const aviso = tentou ? mensagemAcima(acima) : null;
+  const versoes = REDES.filter((r) => c.redes.includes(r)
+    && (trancado ? temVersao(c, r) : principalNaoCabe(c, r, temVideo) || temVersao(c, r) || abertas.includes(r)));
+  const abrir = (r: Rede) => setAbertas((a) => (a.includes(r) ? a : [...a, r]));
+  const mudarVersao = (r: Rede, texto: string) => setC({ ...c, legendas_rede: { ...c.legendas_rede, [r]: texto } });
 
   // Guarda sozinho, pouco depois de a pessoa parar de escrever, e ao sair do ecrã.
   const auto = useGuardarSozinho(arrumar(c), arrumar(camposDe(post)), async (novo, antes, vivo) => {
@@ -114,6 +134,7 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
       id: post.id,
       ...(novo.titulo !== antes.titulo ? { titulo: novo.titulo } : {}),
       ...(novo.legenda !== antes.legenda ? { legenda: novo.legenda } : {}),
+      ...(JSON.stringify(novo.legendas_rede) !== JSON.stringify(antes.legendas_rede) ? { legendas_rede: novo.legendas_rede } : {}),
       ...(novo.formato !== antes.formato ? { formato: novo.formato } : {}),
       ...(JSON.stringify(novo.redes) !== JSON.stringify(antes.redes) ? { redes: novo.redes } : {}),
       ...(novo.data !== antes.data ? { data: doCampoData(novo.data) } : {}),
@@ -129,13 +150,31 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
     await auto.agora();
     return ultimo.current;
   };
-  const mover = (estado: TPost["estado"], texto?: string) =>
-    fazer(async () => {
+  const mover = async (estado: TPost["estado"], texto?: string) => {
+    // Com uma rede acima do limite, o post não vai ao cliente nem fica pronto (a base recusa o mesmo): mostra o que
+    // falta e leva a pessoa à versão dessa rede.
+    if ((estado === "aprovacao" || estado === "pronto") && (post.estado === "preparar" || post.estado === "aprovacao") && acima.length > 0) {
+      setTentou(true);
+      setErro(null);
+      const r = acima[0].rede;
+      if (!trancado) {
+        setPorOutroMeio(false);
+        abrir(r);
+        setTimeout(() => {
+          const caixa = document.getElementById(idVersao(r));
+          caixa?.scrollIntoView({ block: "center", behavior: "smooth" });
+          caixa?.focus({ preventScroll: true });
+        }, 0);
+      }
+      return undefined;
+    }
+    return fazer(async () => {
       await guardar();
       const p = await api.postMover(post.id, estado, texto);
       aplicar(p);
       return p;
     });
+  };
   const abrirLink = () => fazer(async () => setLink(await api.marcaLink(post.marca_id)));
 
   // Enquanto uma rede estiver a preparar o envio (um vídeo, por exemplo), pergunta-se de vez em quando.
@@ -189,12 +228,28 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
           </div>
           <textarea id="p-legenda" className="field min-h-36" value={c.legenda} maxLength={5000} disabled={trancado} onChange={(e) => setC({ ...c, legenda: e.target.value })}
             placeholder="O texto que acompanha o post nas redes." />
-          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted">
-            <span>{c.legenda.length} caracteres{c.redes.includes("x") && c.legenda.length > 280 ? " · passa os 280 do X" : c.redes.includes("instagram") && c.legenda.length > 2200 ? " · passa os 2200 do Instagram" : ""}</span>
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+            <ContadoresRedes t={c} temVideo={temVideo} />
             {!trancado && post.marca_completa?.hashtags && !c.legenda.includes(post.marca_completa.hashtags) && (
               <button type="button" className="inline-flex min-h-11 items-center font-semibold underline sm:min-h-0" onClick={() => setC({ ...c, legenda: `${c.legenda.trimEnd()}${c.legenda.trim() ? "\n\n" : ""}${post.marca_completa!.hashtags}` })}>Juntar as hashtags do cliente</button>
             )}
           </div>
+          {versoes.length > 0 && (
+            <div className="mt-3 space-y-3">
+              {versoes.map((r) => (
+                <VersaoDaRede key={r} t={c} rede={r} temVideo={temVideo} trancado={trancado} podeEncurtar={!suspenso}
+                  onMudar={(texto) => { mudarVersao(r, texto); abrir(r); }}
+                  onTirar={() => { mudarVersao(r, ""); setAbertas((a) => a.filter((x) => x !== r)); }}
+                  onEncurtar={() => setEncurtar(r)} />
+              ))}
+            </div>
+          )}
+          {!trancado && c.redes.includes("x") && !versoes.includes("x") && (
+            <button type="button" className="mt-1 inline-flex min-h-11 items-center text-xs font-semibold text-muted underline sm:min-h-0"
+              onClick={() => { abrir("x"); setTimeout(() => document.getElementById(idVersao("x"))?.focus(), 0); }}>
+              Escrever uma versão para o X
+            </button>
+          )}
           {trancado && !fechado && <p className="hint">Para mudar a legenda ou os ficheiros, traga o post de volta a «A preparar».</p>}
         </div>
 
@@ -245,6 +300,7 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
         </div>
       </section>
 
+      <Erro texto={aviso} />
       <Erro texto={erro} />
 
       {/* O passo seguinte, conforme o estado */}
@@ -340,6 +396,13 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
         {ia && <Legendas post={post} campos={c} onEscolher={(t) => { setC({ ...c, legenda: t }); setIa(false); }} />}
       </Folha>
 
+      <Folha aberta={!!encurtar} titulo={encurtar ? `Versões para o ${NOME_DA_REDE[encurtar]} do BOSS AI` : ""} onFechar={() => setEncurtar(null)}>
+        {encurtar && (
+          <Encurtar marca={post.marca_id} rede={encurtar} t={c} titulo={c.titulo} temVideo={temVideo}
+            onUsar={(texto) => { mudarVersao(encurtar, texto); abrir(encurtar); setEncurtar(null); }} />
+        )}
+      </Folha>
+
       <Folha aberta={!!feita} titulo={feita ? `Publicado no ${REDE[feita.rede]}` : ""} onFechar={() => setFeita(null)}>
         {feita && <MarcarFeita publicacao={feita} onFeito={(p) => { aplicar(p); setFeita(null); }} />}
       </Folha>
@@ -347,7 +410,7 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
       <Folha aberta={porOutroMeio} titulo="Aprovado por outro meio" onFechar={() => setPorOutroMeio(false)}>
         {porOutroMeio && (
           <NotaCurta rotulo="Como foi que o cliente aprovou?" exemplo="Por exemplo: aprovou por telefone." botao="Marcar como aprovado"
-            onConfirmar={async (t) => { if (await mover("pronto", t)) setPorOutroMeio(false); }} ocupado={ocupado} erro={erro} />
+            onConfirmar={async (t) => { if (await mover("pronto", t)) setPorOutroMeio(false); }} ocupado={ocupado} erro={aviso ?? erro} />
         )}
       </Folha>
 
@@ -532,6 +595,9 @@ function Publicacoes({ post, onFeita }: { post: TPost; onFeita: (y: Publicacao) 
             {y.estado === "falhou" && y.erro && <p className="mt-1 flex gap-1.5 text-sm font-medium text-danger"><CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden />{y.erro}</p>}
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {y.modo === "manual" && y.estado !== "publicada" && temVersao(post, y.rede) && (
+              <BotaoCopiar texto={() => legendaPara(post, y.rede)} nome="Copiar" className="btn btn-ghost btn-sm" />
+            )}
             {y.estado === "publicada" && y.link && <a className="btn btn-ghost btn-sm" href={y.link} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden />Ver</a>}
             {y.estado === "publicada" && !y.link && <span className="pill bg-success-soft text-success">Publicada</span>}
             {(y.estado === "a_enviar" || y.estado === "a_confirmar") && <span className="pill bg-accent-soft text-accent-text" role="status">{ESTADO_PUBLICACAO[y.estado]}</span>}
@@ -653,6 +719,7 @@ function ComoOClienteVe({ post, campos, agencia }: { post: TPost; campos: Campos
   const visto: PostCliente = {
     id: post.id,
     legenda: campos.legenda.trim() || null,
+    legendas_rede: Object.fromEntries(REDES.filter((r) => campos.redes.includes(r) && temVersao(campos, r)).map((r) => [r, legendaPara(campos, r)])),
     formato: campos.formato,
     redes: campos.redes,
     data: doCampoData(campos.data),

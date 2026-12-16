@@ -1,15 +1,25 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { Check, Send } from "lucide-react";
 import { api } from "@/lib/api";
 import { quando } from "@/lib/formato";
-import type { LoteEnviado, PostResumo } from "@/lib/tipos";
+import { NOME_DA_REDE, REDES } from "@/lib/limites";
+import type { LoteEnviado, PostResumo, Rede } from "@/lib/tipos";
 import { Folha } from "./Folha";
 import { Erro, Miniatura, useAccao } from "./comum";
 import { PartilharLink } from "./PartilharLink";
 
 /** Um post sem legenda e sem ficheiros não tem nada para o cliente ver. */
 const vazio = (p: PostResumo) => !p.legenda?.trim() && p.ficheiros === 0;
+/** Uma rede escolhida em que a legenda não cabe (falta a versão curta): a base recusa enviá-lo ao cliente. */
+const naoCabe = (p: PostResumo) => (p.acima?.length ?? 0) > 0;
+const seguem = (p: PostResumo) => !vazio(p) && !naoCabe(p);
+/** «o X», «o X e o Threads», pela ordem das redes. */
+function redesDe(posts: PostResumo[]): string {
+  const redes = REDES.filter((r: Rede) => posts.some((p) => p.acima?.some((a) => a.rede === r))).map((r) => `o ${NOME_DA_REDE[r]}`);
+  return redes.length <= 1 ? redes.join("") : `${redes.slice(0, -1).join(", ")} e ${redes[redes.length - 1]}`;
+}
 
 /**
  * Enviar ao cliente, de uma vez, os posts que estão «A preparar»: passam a «À espera do cliente» e abre-se o link
@@ -18,7 +28,7 @@ const vazio = (p: PostResumo) => !p.legenda?.trim() && p.ficheiros === 0;
 export function EnviarAoCliente({ marca, posts, onFeito }: { marca: { id: string; nome: string; aprovacao: boolean; activo: boolean }; /** Os posts da marca (só contam os que estão «A preparar»). */ posts: PostResumo[]; onFeito: () => void }) {
   const [aberta, setAberta] = useState(false);
   const aPreparar = posts.filter((p) => p.estado === "preparar");
-  const prontos = aPreparar.filter((p) => !vazio(p));
+  const prontos = aPreparar.filter(seguem);
   if (!marca.aprovacao || !marca.activo) return null;
   // Depois de enviar, a lista fica vazia: a folha continua aberta, com o link.
   if (aPreparar.length === 0 && !aberta) return null;
@@ -28,7 +38,7 @@ export function EnviarAoCliente({ marca, posts, onFeito }: { marca: { id: string
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-2xl border border-line bg-surface px-4 py-3">
           <p className="min-w-0 flex-1 basis-52 text-[15px]">
             <strong>{aPreparar.length === 1 ? "1 post a preparar." : `${aPreparar.length} posts a preparar.`}</strong>{" "}
-            <span className="text-muted">{prontos.length === 0 ? "Falta a legenda ou a imagem para seguir para o cliente." : aPreparar.length === 1 ? "Quando estiver pronto, envie-o ao cliente." : "Envie os que estão prontos ao cliente, de uma vez."}</span>
+            <span className="text-muted">{prontos.length === 0 ? (aPreparar.some(naoCabe) ? "Falta a legenda, a imagem ou a versão curta de alguma rede para seguir para o cliente." : "Falta a legenda ou a imagem para seguir para o cliente.") : aPreparar.length === 1 ? "Quando estiver pronto, envie-o ao cliente." : "Envie os que estão prontos ao cliente, de uma vez."}</span>
           </p>
           {prontos.length > 0 && (
             <button type="button" className="btn btn-primary btn-sm w-full sm:w-auto" onClick={() => setAberta(true)}>
@@ -47,7 +57,9 @@ export function EnviarAoCliente({ marca, posts, onFeito }: { marca: { id: string
 function Passos({ marca, posts, onEnviado }: { marca: { id: string; nome: string }; posts: PostResumo[]; onEnviado: () => void }) {
   // A lista com que a folha abriu: depois de enviar, os posts saem de «A preparar» e a lista de fora muda.
   const [lista] = useState(posts);
-  const [escolhidos, setEscolhidos] = useState<string[]>(() => posts.filter((p) => !vazio(p)).map((p) => p.id));
+  const [escolhidos, setEscolhidos] = useState<string[]>(() => posts.filter(seguem).map((p) => p.id));
+  // Os que não seguem por falta da versão curta de uma rede: ficam a preparar e o resumo diz o que falta.
+  const curtos = lista.filter((p) => !vazio(p) && naoCabe(p));
   const [feito, setFeito] = useState<LoteEnviado | null>(null);
   const { ocupado, erro, fazer } = useAccao();
 
@@ -71,6 +83,16 @@ function Passos({ marca, posts, onEnviado }: { marca: { id: string; nome: string
             </ul>
           </div>
         )}
+        {curtos.length > 0 && (
+          <div className="rounded-xl border border-line px-4 py-3 text-sm">
+            <p className="font-semibold">
+              {curtos.length === 1 ? "1 post não seguiu" : `${curtos.length} posts não seguiram`}: falta a versão para {redesDe(curtos)}. {curtos.length === 1 ? "Abra-o para a escrever." : "Abra-os para a escrever."}
+            </p>
+            <ul className="mt-1.5 space-y-1.5">
+              {curtos.map((p) => <li key={p.id}><Link href={`/post?p=${p.id}`} className="font-semibold underline">{p.titulo}</Link></li>)}
+            </ul>
+          </div>
+        )}
         {n > 0 && <PartilharLink link={feito.link} marca={marca.nome} />}
       </div>
     );
@@ -86,18 +108,22 @@ function Passos({ marca, posts, onEnviado }: { marca: { id: string; nome: string
       <ul className="divide-y divide-line rounded-xl border border-line">
         {lista.map((p) => {
           const semNada = vazio(p);
+          const curto = !semNada && naoCabe(p);
           return (
-            <li key={p.id}>
-              <label className={`flex min-h-16 items-center gap-3 px-3.5 py-2.5 ${semNada ? "opacity-60" : "cursor-pointer"}`}>
-                <input type="checkbox" className="h-5 w-5 shrink-0" checked={escolhidos.includes(p.id)} disabled={semNada || ocupado} onChange={() => troca(p.id)} />
+            <li key={p.id} className="flex items-center gap-2 pr-3.5">
+              <label className={`flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pl-3.5 ${semNada || curto ? "" : "cursor-pointer"}`}>
+                <input type="checkbox" className={`h-5 w-5 shrink-0 ${semNada || curto ? "opacity-60" : ""}`} checked={escolhidos.includes(p.id)} disabled={semNada || curto || ocupado} onChange={() => troca(p.id)} />
                 {p.capa
-                  ? <Miniatura capa={p.capa} className="h-11 w-11 shrink-0 rounded-lg" />
+                  ? <Miniatura capa={p.capa} className={`h-11 w-11 shrink-0 rounded-lg ${semNada || curto ? "opacity-60" : ""}`} />
                   : <span aria-hidden className="h-11 w-11 shrink-0 rounded-lg bg-divider" />}
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 text-[15px] leading-snug font-semibold">{p.titulo}</span>
-                  <span className="block text-xs text-muted">{semNada ? "Vazio: falta a legenda ou a imagem" : quando(p.data)}</span>
+                  <span className={`line-clamp-2 text-[15px] leading-snug font-semibold ${semNada || curto ? "text-muted" : ""}`}>{p.titulo}</span>
+                  {curto
+                    ? <span className="block text-xs font-semibold text-danger">Falta a versão para {redesDe([p])}</span>
+                    : <span className="block text-xs text-muted">{semNada ? "Vazio: falta a legenda ou a imagem" : quando(p.data)}</span>}
                 </span>
               </label>
+              {curto && <Link href={`/post?p=${p.id}`} className="btn btn-ghost btn-sm shrink-0">Abrir</Link>}
             </li>
           );
         })}

@@ -4,6 +4,7 @@ import { Check, CheckCheck, ChevronLeft, ChevronRight, MessageSquare } from "luc
 import { ErroDeRede, cliente, mensagem } from "@/lib/api";
 import { enderecoFicheiro } from "@/lib/config";
 import { FORMATO, REDE, diaDe, jaPassou, quando } from "@/lib/formato";
+import { NOME_DA_REDE, REDES, legendaPara, temVersao } from "@/lib/limites";
 import type { Aprovacao, PostCliente } from "@/lib/tipos";
 import { Folha } from "@/components/Folha";
 import { Erro, Logo } from "@/components/comum";
@@ -201,6 +202,14 @@ export function Cartao({ post, numero = null, total = 0, podeDecidir = false, oc
         {post.legenda
           ? <p className="text-[15px] leading-relaxed whitespace-pre-wrap">{post.legenda}</p>
           : <p className="text-sm text-muted">Este post não tem legenda.</p>}
+
+        {/* A versão curta das redes que a têm (o X aceita 280 caracteres): o cliente aprova tudo de uma vez. */}
+        {REDES.filter((r) => post.redes.includes(r) && temVersao(post, r)).map((r) => (
+          <div key={r} className="rounded-xl bg-divider px-3.5 py-3">
+            <p className="text-sm font-semibold text-muted">No {NOME_DA_REDE[r]} sai assim:</p>
+            <p className="mt-1 text-[15px] leading-relaxed whitespace-pre-wrap">{legendaPara(post, r)}</p>
+          </div>
+        ))}
 
         {post.alteracao && (
           <div className="rounded-xl bg-accent-soft px-3.5 py-3 text-sm text-accent-text">

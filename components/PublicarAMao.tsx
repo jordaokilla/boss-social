@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Download, ExternalLink, Share2 } from "lucide-react";
 import { enderecoFicheiro } from "@/lib/config";
 import { tamanho } from "@/lib/formato";
+import { NOME_DA_REDE, REDES, legendaPara, temVersao } from "@/lib/limites";
 import { MAX_EM_MEMORIA, guardarNoAparelho, lerFicheiros, nomeDeSaida, partilhaFicheiros } from "@/lib/partilha";
 import type { Post } from "@/lib/tipos";
 import { Folha } from "./Folha";
@@ -18,6 +19,8 @@ const espera = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
  */
 export function PublicarAMao({ post, comPartilha }: { post: Post; /** Há pelo menos uma rede para publicar à mão. */ comPartilha: boolean }) {
   const lista = post.lista_ficheiros;
+  // As redes com versão própria da legenda (a do X, por exemplo): cada uma tem o seu botão de copiar.
+  const versoes = REDES.filter((r) => post.redes.includes(r) && temVersao(post, r));
   const total = lista.reduce((n, f) => n + (f.tamanho || 0), 0);
   const cabe = total <= MAX_EM_MEMORIA;
   const [partilha, setPartilha] = useState(false);
@@ -119,6 +122,7 @@ export function PublicarAMao({ post, comPartilha }: { post: Post; /** Há pelo m
       )}
       <div className="grid gap-2 sm:grid-cols-2">
         <BotaoCopiar texto={() => post.legenda ?? ""} nome="Copiar a legenda" />
+        {versoes.map((r) => <BotaoCopiar key={r} texto={() => legendaPara(post, r)} nome={`Copiar a legenda do ${NOME_DA_REDE[r]}`} />)}
         {lista.length > 0 && (
           <button type="button" className="btn btn-ghost" disabled={ocupado} onClick={descarregar}>
             <Download size={16} aria-hidden />
@@ -127,7 +131,7 @@ export function PublicarAMao({ post, comPartilha }: { post: Post; /** Há pelo m
         )}
       </div>
       {comPartilha && partilha && cabe && !aviso && (
-        <p className="hint">«Partilhar» abre o Instagram, o Facebook ou outra aplicação deste aparelho já com {oQue}{lista.length > 0 && post.legenda ? " e deixa a legenda copiada, para colar" : ""}.</p>
+        <p className="hint">«Partilhar» abre o Instagram, o Facebook ou outra aplicação deste aparelho já com {oQue}{lista.length > 0 && post.legenda ? " e deixa a legenda copiada, para colar" : ""}.{versoes.map((r) => ` Para o ${NOME_DA_REDE[r]}, use «Copiar a legenda do ${NOME_DA_REDE[r]}».`).join("")}</p>
       )}
       {aviso && <p className="rounded-xl bg-success-soft px-4 py-3 text-sm font-medium text-success" role="status">{aviso}</p>}
       <Erro texto={erro} />

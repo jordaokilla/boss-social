@@ -63,6 +63,8 @@ export interface DadosPost {
   marca_id?: string;
   titulo?: string;
   legenda?: string | null;
+  /** As versões da legenda por rede (o objecto inteiro: uma rede que falta fica sem versão). */
+  legendas_rede?: Partial<Record<Rede, string>>;
   formato?: Formato;
   redes?: Rede[];
   data?: string | null;
@@ -148,6 +150,9 @@ export const api = {
   // --- BOSS AI
   iaLegendas: (p: { marca: string; titulo: string; legenda?: string | null; formato: Formato; redes: Rede[]; pedido?: string | null }) =>
     funcao<{ legendas: string[] }>("social-ia", { accao: "legendas", ...p }),
+  /** Até 3 versões da legenda que cabem no limite da rede (o BOSS AI nunca as corta a meio). */
+  iaEncurtar: (p: { marca: string; rede: Rede; legenda: string; titulo?: string | null; formato: Formato; video?: boolean }) =>
+    funcao<{ legendas: string[] }>("social-ia", { accao: "encurtar", ...p }),
   iaIdeias: (p: { marca: string; pedido?: string | null; quantas?: number }) =>
     funcao<{ ideias: { titulo: string; formato: Formato; nota: string | null }[] }>("social-ia", { accao: "ideias", ...p }),
 };

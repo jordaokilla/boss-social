@@ -40,6 +40,14 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   aparelhos que partilham ficheiros (telemóveis) e abre a aplicação da rede com os ficheiros, com a legenda copiada;
   «Descarregar» guarda todos com nome. Os ficheiros lêem-se com `fetch`: o serviço do R2 só o deixa a partir de
   `social.boss.ao` (e de `localhost:3000` nos testes); noutro endereço o ecrã mostra os ficheiros um a um.
+- Legenda por rede (`lib/limites.ts`, `components/VersoesPorRede.tsx`): cada rede escolhida tem o seu limite (X 280,
+  contado como o X conta: um link vale 23 e um emoji 2; Threads 500; Instagram 2196; TikTok 2200 num vídeo; YouTube sem
+  `<` nem `>`). Quando a legenda principal não cabe, o post ganha a versão dessa rede (`legendas_rede`), escrita à mão
+  ou com «Encurtar para o X» do BOSS AI; com uma rede acima do limite, o post não vai ao cliente nem fica pronto (a base
+  recusa o mesmo, `social._acima`). O cliente vê «No X sai assim:», «Publicar à mão» copia a versão de cada rede e a
+  publicação automática envia a versão certa. `lib/limites.ts` é cópia de `supabase/functions/_shared/social-limites.ts`
+  (appbossao) e `base-de-testes/limites_casos.json` tem os casos comuns: mude os dois sítios juntos
+  (`node --no-warnings --test base-de-testes/limites.test.mjs`).
 - Avisos à equipa (`social.avisos`, função `social-avisos`, appbossao): quando o cliente aprova ou pede alteração e
   quando uma publicação falha, a equipa da agência recebe um aviso no telemóvel (Progressier). O cliente nunca é
   contactado pelo BOSS. Sem `PROGRESSIER_SOCIAL_APP_ID` e `PROGRESSIER_SOCIAL_API_KEY` na função, os avisos ficam na

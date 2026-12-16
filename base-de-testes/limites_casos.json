@@ -1,0 +1,32 @@
+{
+  "_sobre": "Casos comuns da contagem por rede. O mesmo ficheiro está em appbossao (src/__tests__/social-limites-casos.json) e em boss-social (base-de-testes/limites_casos.json); a base (social._tamanho_rede) dá os mesmos números. Cada caso: o texto é a junção das partes, cada uma [texto, vezes].",
+  "casos": [
+    { "nome": "280 letras no X", "rede": "x", "partes": [["a", 280]], "tamanho": 280 },
+    { "nome": "281 letras no X", "rede": "x", "partes": [["a", 281]], "tamanho": 281 },
+    { "nome": "acentos contam 1", "rede": "x", "partes": [["Olá, açúcar!", 1]], "tamanho": 12 },
+    { "nome": "acento decomposto conta 1 depois de NFC", "rede": "x", "partes": [["é", 1]], "tamanho": 1 },
+    { "nome": "um link longo conta 23", "rede": "x", "partes": [["https://exemplo.ao/um/caminho/muito/longo?x=1", 1]], "tamanho": 23 },
+    { "nome": "um link curto conta 23", "rede": "x", "partes": [["Veja http://a.ao", 1]], "tamanho": 28 },
+    { "nome": "www conta como link", "rede": "x", "partes": [["www.boss.ao/precos-do-mes-de-dezembro", 1]], "tamanho": 23 },
+    { "nome": "domínio sem protocolo conta pelo menos 23", "rede": "x", "partes": [["Visite boss.ao.", 1]], "tamanho": 31 },
+    { "nome": "link entre parênteses sem a pontuação", "rede": "x", "partes": [["(https://boss.ao/x).", 1]], "tamanho": 26 },
+    { "nome": "aspas angulares contam 1", "rede": "x", "partes": [["«Olá»", 1]], "tamanho": 5 },
+    { "nome": "emoji conta 2", "rede": "x", "partes": [["😀", 1]], "tamanho": 2 },
+    { "nome": "emoji com tom de pele conta 2", "rede": "x", "partes": [["👍🏽", 1]], "tamanho": 2 },
+    { "nome": "coração com selector conta 2", "rede": "x", "partes": [["❤️", 1]], "tamanho": 2 },
+    { "nome": "família (ZWJ) conta a mais, nunca a menos", "rede": "x", "partes": [["👨‍👩‍👧", 1]], "tamanho": 6 },
+    { "nome": "CJK conta 2", "rede": "x", "partes": [["中", 1]], "tamanho": 2 },
+    { "nome": "mudanças de linha contam 1 no X", "rede": "x", "partes": [["Linha um\n\nLinha dois", 1]], "tamanho": 20 },
+    { "nome": "256 letras e um link longo cabem no X", "rede": "x", "partes": [["a", 256], [" https://exemplo.ao/caminho/muito/longo/para/passar/os/vinte/e/tres", 1]], "tamanho": 280 },
+    { "nome": "140 emojis cabem no X", "rede": "x", "partes": [["😀", 140]], "tamanho": 280 },
+    { "nome": "141 emojis passam o X", "rede": "x", "partes": [["😀", 141]], "tamanho": 282 },
+    { "nome": "Instagram: mudança de linha conta 2", "rede": "instagram", "partes": [["a", 2150], ["\n", 50]], "tamanho": 2250 },
+    { "nome": "YouTube conta bytes", "rede": "youtube", "partes": [["é", 1000]], "tamanho": 2000 },
+    { "nome": "LinkedIn: link curto conta 24", "rede": "linkedin", "partes": [["Veja https://a.ao agora", 1]], "tamanho": 35 },
+    { "nome": "LinkedIn: link longo conta o seu tamanho", "rede": "linkedin", "partes": [["Veja https://exemplo.ao/um/caminho/muito/longo?x=1 já", 1]], "tamanho": 53 },
+    { "nome": "Threads conta UTF-16", "rede": "threads", "partes": [["😀a", 1]], "tamanho": 3 },
+    { "nome": "Facebook conta UTF-16", "rede": "facebook", "partes": [["Olá 😀", 1]], "tamanho": 6 },
+    { "nome": "Pinterest conta UTF-16", "rede": "pinterest", "partes": [["a", 500]], "tamanho": 500 },
+    { "nome": "Google conta UTF-16", "rede": "google", "partes": [["ç", 1500]], "tamanho": 1500 }
+  ]
+}

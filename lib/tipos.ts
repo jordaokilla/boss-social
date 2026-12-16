@@ -1,4 +1,5 @@
 // Tipos do BOSS Social, como vêm das funções do esquema `social` (migrações 20270221… a 20270224… do appbossao).
+import type { Acima } from "./limites";
 
 export type Papel = "gestor" | "criador";
 export type Rede = "instagram" | "facebook" | "tiktok" | "linkedin" | "youtube" | "x" | "threads" | "pinterest" | "google";
@@ -71,12 +72,19 @@ export interface Capa {
   url?: string | null;
 }
 
+/** Uma rede escolhida em que a legenda (ou a versão dessa rede) não cabe (`social._acima`). */
+export type { Acima };
+
 export interface PostResumo {
   id: string;
   marca_id: string;
   marca: { nome: string; logo: string | null; cor: string | null } | null;
   titulo: string;
   legenda: string | null;
+  /** A versão da legenda de cada rede que a tem ({"x": "…"}); as outras redes usam a principal. */
+  legendas_rede?: Partial<Record<Rede, string>>;
+  /** As redes escolhidas em que a legenda não cabe: com alguma, o post não vai ao cliente nem fica pronto. */
+  acima?: Acima[];
   formato: Formato;
   redes: Rede[];
   data: string | null;
@@ -209,6 +217,8 @@ export interface Painel {
 export interface PostCliente {
   id: string;
   legenda: string | null;
+  /** A versão da legenda das redes escolhidas que a têm. */
+  legendas_rede?: Partial<Record<Rede, string>>;
   formato: Formato;
   redes: Rede[];
   data: string | null;
