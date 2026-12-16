@@ -215,6 +215,7 @@ function LigarBuffer({ onFeito }: { onFeito: (r: { ligacoes: Ligacao[]; ignorado
         <li>Ligue as redes dos seus clientes no Buffer, como já faz.</li>
         <li>
           No Buffer, abra <a className="font-semibold text-ink underline" href="https://publish.buffer.com/settings/api" target="_blank" rel="noreferrer">Definições › API</a> e crie uma chave.
+          Marque também as permissões dos ficheiros (<span className="font-medium text-ink">assets:write</span> e <span className="font-medium text-ink">assets:read</span>): sem elas, os vídeos não entram no Facebook.
         </li>
         <li>Cole a chave aqui.</li>
       </ol>
