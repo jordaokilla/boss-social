@@ -40,6 +40,9 @@
     { "nome": "Threads conta UTF-16", "rede": "threads", "partes": [["😀a", 1]], "tamanho": 3 },
     { "nome": "Facebook conta UTF-16", "rede": "facebook", "partes": [["Olá 😀", 1]], "tamanho": 6 },
     { "nome": "Pinterest conta UTF-16", "rede": "pinterest", "partes": [["a", 500]], "tamanho": 500 },
-    { "nome": "Google conta UTF-16", "rede": "google", "partes": [["ç", 1500]], "tamanho": 1500 }
+    { "nome": "Google conta UTF-16", "rede": "google", "partes": [["ç", 1500]], "tamanho": 1500 },
+    { "nome": "X: domínio com um rótulo que passa as 63 letras em punycode não é link (conta letra a letra)", "rede": "x", "partes": [["https://", 1], ["é", 60], [".ao/x", 1]], "tamanho": 73 },
+    { "nome": "X: o mesmo domínio com 50 letras acentuadas cabe nas 63 do punycode e conta 23", "rede": "x", "partes": [["https://", 1], ["é", 50], [".ao/x", 1]], "tamanho": 23 },
+    { "nome": "X: o mesmo domínio latino repetido dentro de um domínio, procurado como o X o procura (indexOf)", "rede": "x", "partes": [["©boss.ao1️⃣.com…中文™boss.ao/contacto#fim", 1]], "tamanho": 42 }
   ]
 }

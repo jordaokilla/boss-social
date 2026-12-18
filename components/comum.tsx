@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
 import { mensagem } from "@/lib/api";
 import { enderecoFicheiro, ficheiroPublico } from "@/lib/config";
 import { ESTADO, REDE } from "@/lib/formato";
@@ -19,25 +19,48 @@ export function ErroDeCarga({ erro, onTentar }: { erro: string; onTentar: () => 
   );
 }
 
-/** Carrega dados de uma função e volta a carregar quando `deps` mudam, quando se pede e quando o ecrã volta a aparecer. */
+/**
+ * Carrega dados de uma função e volta a carregar quando `deps` mudam, quando se pede e quando o ecrã volta a aparecer.
+ *
+ * Só a resposta do pedido mais recente conta: um pedido mais antigo que chegue depois (por exemplo, a carga sem filtro
+ * do quadro, que parte antes de se ler `?m=` do endereço) é deitado fora. E os dados só se mostram enquanto `deps` são
+ * os do pedido que os trouxe: ao mudar de cliente ou de mês, o ecrã mostra «a carregar» em vez dos dados de outro.
+ */
 export function useCarga<T>(carregar: () => Promise<T>, deps: unknown[]) {
-  const [dados, setDados] = useState<T | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
+  const chave = JSON.stringify(deps);
+  const [carga, setCarga] = useState<{ chave: string; dados: T } | null>(null);
+  const [erro, setErro] = useState<{ chave: string; texto: string } | null>(null);
   const funcao = useRef(carregar);
+  const chaveActual = useRef(chave);
+  const ultimo = useRef(0);
   useEffect(() => {
     funcao.current = carregar;
+    chaveActual.current = chave;
   });
-  const chave = JSON.stringify(deps);
   const recarregar = useCallback(async () => {
+    const numero = ++ultimo.current;
+    const deQue = chaveActual.current;
     try {
-      setDados(await funcao.current());
+      const dados = await funcao.current();
+      if (numero !== ultimo.current) return;
+      setCarga({ chave: deQue, dados });
       setErro(null);
     } catch (err) {
-      setErro(mensagem(err));
+      if (numero !== ultimo.current) return;
+      setErro({ chave: deQue, texto: mensagem(err) });
     }
     // `chave` muda quando os dados a pedir mudam (a marca, o post, o mês): volta a carregar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chave]);
+  /** Mudar os dados no ecrã (por exemplo, depois de mover um post), sem os trocar pelos de outro pedido. */
+  const setDados = useCallback((mudar: SetStateAction<T | null>) => {
+    setCarga((c) => {
+      if (!c) return c;
+      const novos = typeof mudar === "function" ? (mudar as (d: T | null) => T | null)(c.dados) : mudar;
+      return novos === null ? null : { chave: c.chave, dados: novos };
+    });
+  }, []);
+  const dados = carga && carga.chave === chave ? carga.dados : null;
   useEffect(() => {
     const t = setTimeout(recarregar, 0);
     const aoVoltar = () => document.visibilityState === "visible" && recarregar();
@@ -47,7 +70,7 @@ export function useCarga<T>(carregar: () => Promise<T>, deps: unknown[]) {
       document.removeEventListener("visibilitychange", aoVoltar);
     };
   }, [recarregar]);
-  return { dados, erro, recarregar, setDados };
+  return { dados, erro: erro && erro.chave === chave ? erro.texto : null, recarregar, setDados };
 }
 
 /** Botão de acção que mostra «a fazer…» e o erro por baixo. */

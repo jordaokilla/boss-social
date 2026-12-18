@@ -225,22 +225,80 @@ export function pesoX(t: string): number {
   return n;
 }
 
+/** O texto em pontos de código como o punycode do X o lê (ucs2decode): os pares UTF-16 juntam-se; uma metade sozinha fica. */
+function ucs2(t: string): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i), d = t.charCodeAt(i + 1);
+    if (c >= 0xd800 && c <= 0xdbff && d >= 0xdc00 && d <= 0xdfff) { out.push(0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00)); i++; }
+    else out.push(c);
+  }
+  return out;
+}
+
+/** Quantas letras dá punycode.encode (RFC 3492, punycode 1.4.1 da biblioteca do X), sem o «xn--». */
+export function tamanhoPunycode(cs: readonly number[]): number {
+  const adaptar = (delta: number, pontos: number, primeiro: boolean) => {
+    let k = 0;
+    delta = primeiro ? Math.floor(delta / 700) : delta >> 1;
+    delta += Math.floor(delta / pontos);
+    for (; delta > 455; k += 36) delta = Math.floor(delta / 35);
+    return Math.floor(k + (36 * delta) / (delta + 38));
+  };
+  let n = 128, delta = 0, bias = 72, out = 0;
+  for (const c of cs) if (c < 0x80) out++;
+  const b = out;
+  let h = b;
+  if (b > 0) out++;
+  while (h < cs.length) {
+    let m = Infinity;
+    for (const c of cs) if (c >= n && c < m) m = c;
+    delta += (m - n) * (h + 1);
+    n = m;
+    for (const c of cs) {
+      if (c < n) delta++;
+      if (c === n) {
+        let q = delta;
+        for (let k = 36; ; k += 36) {
+          const t = k <= bias ? 1 : k >= bias + 26 ? 26 : k - bias;
+          if (q < t) break;
+          out++;
+          q = Math.floor((q - t) / (36 - t));
+        }
+        out++;
+        bias = adaptar(delta, h + 1, h === b);
+        delta = 0;
+        h++;
+      }
+    }
+    delta++;
+    n++;
+  }
+  return out;
+}
+
 /**
- * O domínio passa no idna.toAscii do X: rótulos de 1 a 63 letras (os que não são ASCII, com a escrita xn--) e o link,
- * com o domínio assim escrito, até 4096 (comprimentos em unidades UTF-16, como no JavaScript).
+ * O comprimento de punycode.toASCII(rótulo), como no X: o rótulo parte-se também em 。 ． ｡; cada parte com um
+ * carácter fora de U+0020–U+007E passa a «xn--» e o punycode dela.
+ */
+function rotuloAscii(r: string): number {
+  const partes = r.split(/[\u3002\uFF0E\uFF61]/);
+  // eslint-disable-next-line no-control-regex -- os caracteres de controlo também passam a punycode, como no X
+  return partes.reduce((n, x) => n + (/[^\x20-\x7E]/.test(x) ? 4 + tamanhoPunycode(ucs2(x)) : x.length), partes.length - 1);
+}
+
+/**
+ * O domínio passa no idna.toAscii do X: cada rótulo, escrito em punycode como o X o escreve, tem de 1 a 63 letras.
+ * O link, com o protocolo, vai até 4096 unidades UTF-16 (o X mede-o com o domínio tal como está).
  */
 function dominioValido(d: string, link: string, protocolo: string): boolean {
   // eslint-disable-next-line no-misleading-character-class -- o padrão do X tem emojis compostos de propósito
   if (d.startsWith("xn--") && !new RegExp(PADRAO_DOMINIO_ASCII, "i").test(d)) return false;
-  let ascii = 0;
   for (const r of d.split(".")) {
-    // um rótulo com letras de fora do ASCII fica com «xn--» à frente e pelo menos uma letra por unidade
-    // eslint-disable-next-line no-control-regex -- só ASCII (0 a 127)
-    const n = /^[\x00-\x7f]*$/.test(r) ? r.length : 4 + r.length;
+    const n = rotuloAscii(r);
     if (n < 1 || n > 63) return false;
-    ascii += n + 1;
   }
-  return protocolo.length + link.length + (ascii - 1) - d.length <= 4096;
+  return protocolo.length + link.length <= 4096;
 }
 
 /**
