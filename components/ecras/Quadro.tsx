@@ -186,10 +186,10 @@ function Colunas({ eu, marca, marcas, cliente, coluna, onColuna, filtro }: {
     // Pronto (ou já publicado em parte) com redes à mão por fazer: marcar cada uma sem abrir o post.
     const aMao = p.estado === "pronto" ? porPublicarAMao(p) : [];
     if (aMao.length) return (
-      <div className="flex flex-wrap gap-2">
+      <div className="grid gap-2">
         {aMao.map((y) => (
-          <button key={y.id} type="button" className="btn btn-ghost btn-sm min-w-0 flex-1" onClick={() => setFeita(y)}>
-            <Hand size={15} aria-hidden />Já publiquei no {REDE[y.rede]}
+          <button key={y.id} type="button" className="btn btn-ghost btn-sm w-full" onClick={() => setFeita(y)}>
+            <Hand size={15} aria-hidden className="shrink-0" />Já publiquei no {REDE[y.rede]}
           </button>
         ))}
       </div>
