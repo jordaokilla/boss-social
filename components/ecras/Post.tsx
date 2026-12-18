@@ -7,7 +7,7 @@ import { api, mensagem } from "@/lib/api";
 import { enderecoFicheiro } from "@/lib/config";
 import { ACEITA, apagarDoArmazenamento, carregarParaPost } from "@/lib/ficheiros";
 import { ESTADO_PUBLICACAO, FORMATO, REDE, doCampoData, haQuanto, jaPassou, paraCampoData, quando } from "@/lib/formato";
-import { NOME_DA_REDE, REDES, legendaPara, mensagemAcima, redesAcima, temVersao, type LegendasRede } from "@/lib/limites";
+import { NOME_DA_REDE, REDES, bloqueiam, legendaPara, mensagemAcima, redesAcima, temVersao, type LegendasRede } from "@/lib/limites";
 import type { Eu, Formato, LinkAprovacao, Post as TPost, PostCliente, Publicacao, Rede } from "@/lib/tipos";
 import { Folha } from "@/components/Folha";
 import { Erro, ErroDeCarga, EstadoPill, Logo, useAccao, useCarga } from "@/components/comum";
@@ -120,9 +120,16 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
   useEffect(() => { ultimo.current = post; }, [post]);
   // Os limites de cada rede contam com o que está no ecrã (o TikTok aceita menos num vídeo).
   const temVideo = post.lista_ficheiros.some((f) => f.tipo === "video");
-  const acima = redesAcima(c, temVideo);
+  // O X sem canal ligado publica-se à mão: avisa, mas não trava o post (como social._bloqueiam na base).
+  const acima = redesAcima(c, temVideo, post.redes_ligadas);
+  const prendem = bloqueiam(acima);
+  const xAMao = acima.some((a) => a.manual);
   // Depois de a pessoa tentar enviar com uma rede acima do limite, o aviso fica até tudo caber.
-  const aviso = tentou ? mensagemAcima(acima) : null;
+  const aviso = tentou ? mensagemAcima(prendem) : null;
+  // Um post antigo já no cliente (ou pronto) com uma rede acima do limite: diz logo o caminho, que lá não se escreve.
+  const avisoTrancado = trancado && !fechado && prendem.length > 0
+    ? `${mensagemAcima(prendem)} Para a escrever, traga o post de volta a «A preparar».`
+    : null;
   const versoes = REDES.filter((r) => c.redes.includes(r)
     && (trancado ? temVersao(c, r) : principalNaoCabe(c, r, temVideo) || temVersao(c, r) || abertas.includes(r)));
   const abrir = (r: Rede) => setAbertas((a) => (a.includes(r) ? a : [...a, r]));
@@ -153,10 +160,10 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
   const mover = async (estado: TPost["estado"], texto?: string) => {
     // Com uma rede acima do limite, o post não vai ao cliente nem fica pronto (a base recusa o mesmo): mostra o que
     // falta e leva a pessoa à versão dessa rede.
-    if ((estado === "aprovacao" || estado === "pronto") && (post.estado === "preparar" || post.estado === "aprovacao") && acima.length > 0) {
+    if ((estado === "aprovacao" || estado === "pronto") && (post.estado === "preparar" || post.estado === "aprovacao") && prendem.length > 0) {
       setTentou(true);
       setErro(null);
-      const r = acima[0].rede;
+      const r = prendem[0].rede;
       if (!trancado) {
         setPorOutroMeio(false);
         abrir(r);
@@ -179,12 +186,20 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
 
   // Enquanto uma rede estiver a preparar o envio (um vídeo, por exemplo), pergunta-se de vez em quando.
   const aEnviar = post.publicacoes.some((y) => y.estado === "a_enviar" || y.estado === "a_confirmar");
+  // Uma pergunta de cada vez: a seguinte só se marca quando a anterior responde (nunca duas confirmações juntas).
   useEffect(() => {
     if (!aEnviar) return;
-    const t = setInterval(async () => {
-      try { setPost(await api.confirmarEnvios(post.id)); } catch { /* tenta na próxima volta */ }
-    }, 16000);
-    return () => clearInterval(t);
+    let vivo = true;
+    let t: ReturnType<typeof setTimeout>;
+    const perguntar = async () => {
+      try {
+        const p = await api.confirmarEnvios(post.id);
+        if (vivo) setPost(p);
+      } catch { /* tenta na próxima volta */ }
+      if (vivo) t = setTimeout(perguntar, 16000);
+    };
+    t = setTimeout(perguntar, 16000);
+    return () => { vivo = false; clearTimeout(t); };
   }, [aEnviar, post.id, setPost]);
 
   const automaticas = post.publicacoes.filter((y) => y.modo === "auto" && (y.estado === "agendada" || y.estado === "falhou"));
@@ -244,11 +259,19 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
               ))}
             </div>
           )}
-          {!trancado && c.redes.includes("x") && !versoes.includes("x") && (
-            <button type="button" className="mt-1 inline-flex min-h-11 items-center text-xs font-semibold text-muted underline sm:min-h-0"
-              onClick={() => { abrir("x"); setTimeout(() => document.getElementById(idVersao("x"))?.focus(), 0); }}>
-              Escrever uma versão para o X
-            </button>
+          {xAMao && !trancado && (
+            <p className="hint">O X deste cliente publica-se à mão: o post segue para o cliente na mesma, mas encurte a versão para o X antes de a publicar.</p>
+          )}
+          {!trancado && c.redes.some((r) => !versoes.includes(r)) && (
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted">
+              <span>Escrever uma versão para</span>
+              {REDES.filter((r) => c.redes.includes(r) && !versoes.includes(r)).map((r) => (
+                <button key={r} type="button" className="inline-flex min-h-11 items-center font-semibold underline sm:min-h-0"
+                  onClick={() => { abrir(r); setTimeout(() => document.getElementById(idVersao(r))?.focus(), 0); }}>
+                  o {NOME_DA_REDE[r]}
+                </button>
+              ))}
+            </p>
           )}
           {trancado && !fechado && <p className="hint">Para mudar a legenda ou os ficheiros, traga o post de volta a «A preparar».</p>}
         </div>
@@ -300,7 +323,7 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
         </div>
       </section>
 
-      <Erro texto={aviso} />
+      <Erro texto={aviso ?? avisoTrancado} />
       <Erro texto={erro} />
 
       {/* O passo seguinte, conforme o estado */}

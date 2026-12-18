@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
-import { CalendarDays, MessageSquareWarning, UserRound } from "lucide-react";
+import { CalendarDays, MessageSquareWarning, TextCursorInput, UserRound } from "lucide-react";
 import { quando } from "@/lib/formato";
+import { NOME_DA_REDE } from "@/lib/limites";
 import type { PostResumo } from "@/lib/tipos";
 import { EstadoPill, Logo, Miniatura, Redes } from "./comum";
 
@@ -21,6 +22,9 @@ export function CartaoPost({ post, comEstado = false, comMarca = true, comRedes 
   aArrastar?: boolean;
 }) {
   const quem = post.responsavel?.nome?.split(" ")[0] ?? null;
+  // As redes em que a legenda não cabe e que travam o post (o X publicado à mão só avisa, no editor).
+  const faltam = post.estado === "publicado" ? [] : (post.acima ?? []).filter((a) => !a.manual).map((a) => `o ${NOME_DA_REDE[a.rede]}`);
+  const faltamTexto = faltam.length <= 1 ? faltam.join("") : `${faltam.slice(0, -1).join(", ")} e ${faltam[faltam.length - 1]}`;
   return (
     <article draggable={!!arrastar} onDragStart={arrastar?.onDragStart} onDragEnd={arrastar?.onDragEnd}
       className={`card relative overflow-hidden transition hover:border-muted ${arrastar ? "cursor-grab active:cursor-grabbing" : ""} ${aArrastar ? "opacity-40" : ""}`}>
@@ -50,6 +54,12 @@ export function CartaoPost({ post, comEstado = false, comMarca = true, comRedes 
         <p className="flex gap-2 border-t border-line bg-accent-soft px-3 py-2 text-xs font-medium text-accent-text">
           <MessageSquareWarning size={14} className="mt-0.5 shrink-0" aria-hidden />
           <span className="line-clamp-2">O cliente pediu: {post.alteracao}</span>
+        </p>
+      )}
+      {faltam.length > 0 && (
+        <p className="flex gap-2 border-t border-line bg-danger-soft px-3 py-2 text-xs font-medium text-danger">
+          <TextCursorInput size={14} className="mt-0.5 shrink-0" aria-hidden />
+          <span className="line-clamp-2">{faltam.length === 1 ? `Falta a versão para ${faltamTexto}` : `Faltam as versões para ${faltamTexto}`}</span>
         </p>
       )}
       {(comRedes || extra) && (

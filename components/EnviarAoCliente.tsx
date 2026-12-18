@@ -12,12 +12,15 @@ import { PartilharLink } from "./PartilharLink";
 
 /** Um post sem legenda e sem ficheiros não tem nada para o cliente ver. */
 const vazio = (p: PostResumo) => !p.legenda?.trim() && p.ficheiros === 0;
-/** Uma rede escolhida em que a legenda não cabe (falta a versão curta): a base recusa enviá-lo ao cliente. */
-const naoCabe = (p: PostResumo) => (p.acima?.length ?? 0) > 0;
+/**
+ * Uma rede escolhida em que a legenda não cabe (falta a versão curta): a base recusa enviá-lo ao cliente. O X
+ * publicado à mão (sem canal ligado) só avisa e não conta.
+ */
+const naoCabe = (p: PostResumo) => p.acima?.some((a) => !a.manual) ?? false;
 const seguem = (p: PostResumo) => !vazio(p) && !naoCabe(p);
 /** «o X», «o X e o Threads», pela ordem das redes. */
 function redesDe(posts: PostResumo[]): string {
-  const redes = REDES.filter((r: Rede) => posts.some((p) => p.acima?.some((a) => a.rede === r))).map((r) => `o ${NOME_DA_REDE[r]}`);
+  const redes = REDES.filter((r: Rede) => posts.some((p) => p.acima?.some((a) => a.rede === r && !a.manual))).map((r) => `o ${NOME_DA_REDE[r]}`);
   return redes.length <= 1 ? redes.join("") : `${redes.slice(0, -1).join(", ")} e ${redes[redes.length - 1]}`;
 }
 

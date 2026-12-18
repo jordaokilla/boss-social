@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  LIMITES, legendaPara, limite, mensagemAcima, pesoX, redesAcima, tamanho, temSinaisProibidos, temVersao,
+  LIMITES, bloqueiam, legendaPara, limite, linksX, mensagemAcima, pesoX, redesAcima, tamanho, temSinaisProibidos, temVersao,
 } from "../lib/limites.ts";
 
 const { casos } = JSON.parse(readFileSync(new URL("./limites_casos.json", import.meta.url), "utf8"));
@@ -24,10 +24,10 @@ test("X: links, emojis, acentos e mudanças de linha", () => {
   assert.equal(tamanho("Veja www.boss.ao.", "x"), 5 + 23 + 1);
   // Um domínio sem http também é link.
   assert.equal(tamanho("boss.ao", "x"), 23);
-  // Emoji: 2; com tom de pele ou juntos (família) não conta mais por cada pedaço invisível.
+  // Emoji: 2; com tom de pele conta 2; a família (ZWJ) conta a mais (o X conta 2), nunca a menos.
   assert.equal(tamanho("😀", "x"), 2);
   assert.equal(tamanho("👍🏽", "x"), 2);
-  assert.equal(pesoX("👨‍👩‍👧"), 6);
+  assert.equal(pesoX("👨‍👩‍👧"), 8);
   // Acentos: 1, escritos de uma vez ou com o acento à parte (fica igual depois de normalizar).
   assert.equal(tamanho("ação", "x"), 4);
   assert.equal(tamanho("ação", "x"), 4);
@@ -71,4 +71,25 @@ test("a versão de uma rede e o que passa o limite", () => {
   assert.equal(mensagemAcima(redesAcima({ legenda: "Preço <b>", redes: ["youtube"], formato: "video" }, true)),
     "O YouTube não aceita os sinais < e > na legenda. Tire-os ou escreva a versão para o YouTube.");
   assert.equal(mensagemAcima([]), null);
+});
+
+test("X: o link conta 23 onde quer que esteja (colado a emoji, pontuação, [ ], depois de «:»), como na biblioteca do X", () => {
+  assert.equal(tamanho("Saiba mais 👉https://boss.ao/x", "x"), 36);
+  assert.equal(tamanho("Link:https://a.ao", "x"), 28);
+  assert.equal(tamanho("[https://boss.ao]", "x"), 25);
+  assert.equal(tamanho("Veja https://boss.ao😀😀😀😀😀", "x"), 38);
+  assert.equal(tamanho("💯https://boss.ao", "x"), 25);
+  assert.equal(tamanho("https://a.ao,https://b.ao,https://c.ao", "x"), 71);
+  assert.equal(tamanho("Veja https://boss.ao\u00a0— é grátis hoje mesmo", "x"), 50);
+  assert.deepEqual(linksX("Saiba mais 👉https://boss.ao/x"), ["https://boss.ao/x"]);
+  // não é link o que vem colado a uma letra
+  assert.equal(tamanho("fim.Depois", "x"), 10);
+});
+
+test("o X publicado à mão (sem canal ligado) avisa mas não trava", () => {
+  const p = { legenda: "Bolo-rei fresco todos os dias. ".repeat(20), redes: ["x", "threads"], formato: "imagem" };
+  const semCanal = redesAcima(p, false, ["threads"]);
+  assert.deepEqual(semCanal.map((a) => [a.rede, a.manual === true]), [["x", true], ["threads", false]]);
+  assert.deepEqual(bloqueiam(semCanal).map((a) => a.rede), ["threads"]);
+  assert.deepEqual(bloqueiam(redesAcima(p, false, ["x", "threads"])).map((a) => a.rede), ["x", "threads"]);
 });

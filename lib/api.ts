@@ -88,6 +88,9 @@ export interface Ignorado {
   motivo: string;
 }
 
+/** O que ligar o Buffer (ou voltar a ler uma ligação) devolve; `avisos` diz o que falta à chave (os ficheiros, por exemplo). */
+export interface RespostaLigar { ligacoes: Ligacao[]; ignorados: Ignorado[]; avisos?: string[] }
+
 /**
  * Todas as leituras e escritas passam por funções do esquema `social`, que conferem o papel de quem chama.
  * Nenhuma tabela se lê directamente.
@@ -142,8 +145,8 @@ export const api = {
   canalAtribuir: (canal: string, marca: string | null) => rpc<Ligacao[]>("canal_atribuir", { p_canal: canal, p_marca: marca }),
   ligacaoApagar: (id: string) => rpc<Ligacao[]>("ligacao_apagar", { p_ligacao: id }),
   capacidades: () => funcao<{ meta: boolean }>("social-publicar", { accao: "capacidades" }),
-  ligarBuffer: (chave: string) => funcao<{ ligacoes: Ligacao[]; ignorados: Ignorado[] }>("social-publicar", { accao: "ligar_buffer", chave }),
-  ligacaoActualizar: (id: string) => funcao<{ ligacoes: Ligacao[]; ignorados: Ignorado[] }>("social-publicar", { accao: "actualizar", ligacao: id }),
+  ligarBuffer: (chave: string) => funcao<RespostaLigar>("social-publicar", { accao: "ligar_buffer", chave }),
+  ligacaoActualizar: (id: string) => funcao<RespostaLigar>("social-publicar", { accao: "actualizar", ligacao: id }),
   metaInicio: () => funcao<{ url: string }>("social-publicar", { accao: "meta_inicio" }),
   metaFim: (code: string, state: string) => funcao<{ ligacoes: Ligacao[]; ignorados: Ignorado[] }>("social-publicar", { accao: "meta_fim", code, state }),
 
