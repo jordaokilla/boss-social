@@ -99,7 +99,12 @@ export interface PostResumo {
   capa: Capa | null;
   ficheiros: number;
   actualizado_em: string;
+  /** O estado de cada rede (só na lista do quadro e do calendário, `social.posts`; o post completo traz o detalhe). */
+  publicacoes?: PublicacaoCurta[];
 }
+
+/** Uma rede do post, como vem na lista do quadro: sem link, erro nem canal. */
+export type PublicacaoCurta = Pick<Publicacao, "id" | "rede" | "modo" | "estado" | "publicada_em">;
 
 export interface Ficheiro {
   id: string;

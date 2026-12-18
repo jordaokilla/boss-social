@@ -4,7 +4,8 @@ import { CalendarDays, MessageSquareWarning, TextCursorInput, UserRound } from "
 import { quando } from "@/lib/formato";
 import { NOME_DA_REDE } from "@/lib/limites";
 import type { PostResumo } from "@/lib/tipos";
-import { EstadoPill, Logo, Miniatura, Redes } from "./comum";
+import { EstadoPill, Logo, Miniatura } from "./comum";
+import { EstadoRedes } from "./EstadoRedes";
 
 /**
  * Um post numa lista ou numa coluna do quadro. Toca-se em qualquer sítio para abrir; os botões do rodapé (`extra`,
@@ -64,7 +65,7 @@ export function CartaoPost({ post, comEstado = false, comMarca = true, comRedes 
       )}
       {(comRedes || extra) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2">
-          {comRedes && <Redes redes={post.redes} />}
+          {comRedes && <EstadoRedes post={post} />}
           {extra && <span className="relative z-[1]">{extra}</span>}
         </div>
       )}

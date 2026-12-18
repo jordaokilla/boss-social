@@ -1,14 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, CheckCheck, ChevronLeft, ChevronRight, Hourglass, Lightbulb, Pencil, Plus, Search, Send, UserRound, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, Check, CheckCheck, ChevronLeft, ChevronRight, Hand, Hourglass, Lightbulb, Pencil, Plus, Search, Send, UserRound, X, type LucideIcon } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
-import { COLUNAS, ESTADO, MESES, diaCurto, diaDe, doCampoData, hojeEmLuanda, paraCampoData, somaDias } from "@/lib/formato";
-import type { Estado, Eu, LinkAprovacao, Marca, PostResumo } from "@/lib/tipos";
+import { COLUNAS, ESTADO, MESES, REDE, diaCurto, diaDe, doCampoData, hojeEmLuanda, paraCampoData, somaDias } from "@/lib/formato";
+import { jaSaiu, porPublicarAMao, saiuEm } from "@/lib/estadoRedes";
+import type { Estado, Eu, LinkAprovacao, Marca, PostResumo, PublicacaoCurta } from "@/lib/tipos";
 import { CartaoPost } from "@/components/CartaoPost";
 import { EnviarAoCliente } from "@/components/EnviarAoCliente";
 import { Folha } from "@/components/Folha";
-import { ErroDeCarga, useCarga } from "@/components/comum";
+import { Erro, ErroDeCarga, useCarga } from "@/components/comum";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { NovoPost } from "@/components/NovoPost";
 import { PartilharLink } from "@/components/PartilharLink";
@@ -138,8 +139,10 @@ function Colunas({ eu, marca, marcas, cliente, coluna, onColuna, filtro }: {
   const { dados, erro, recarregar, setDados } = useCarga(() => api.posts({ marca: marca || null }), [marca]);
   const por = useMemo(() => {
     const m: Record<Estado, PostResumo[]> = { ideia: [], preparar: [], aprovacao: [], pronto: [], publicado: [] };
-    for (const p of dados ?? []) if (!filtro || filtro(p)) m[p.estado].push(p);
-    m.publicado.sort((a, b) => (b.publicado_em ?? "").localeCompare(a.publicado_em ?? ""));
+    // O post que já saiu e não tem nenhuma rede automática por enviar vai para «Publicado», mesmo que na base continue
+    // «pronto» (com uma rede que falhou ou uma rede à mão por fazer): o cartão mostra o que falta.
+    for (const p of dados ?? []) if (!filtro || filtro(p)) m[jaSaiu(p) ? "publicado" : p.estado].push(p);
+    m.publicado.sort((a, b) => saiuEm(b).localeCompare(saiuEm(a)));
     return m;
   }, [dados, filtro]);
   const [arrasto, setArrasto] = useState<PostResumo | null>(null);
@@ -147,6 +150,7 @@ function Colunas({ eu, marca, marcas, cliente, coluna, onColuna, filtro }: {
   const [aMover, setAMover] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ texto: string; perigo: boolean; accao?: { rotulo: string; fazer: () => void } } | null>(null);
   const [link, setLink] = useState<{ link: LinkAprovacao; marca: string } | null>(null);
+  const [feita, setFeita] = useState<PublicacaoCurta | null>(null);
   const fecharAviso = useCallback(() => setAviso(null), []);
   const suspenso = eu.modulo !== "activo";
   const aprova = (p: PostResumo) => marcas.find((x) => x.id === p.marca_id)?.aprovacao ?? true;
@@ -179,6 +183,17 @@ function Colunas({ eu, marca, marcas, cliente, coluna, onColuna, filtro }: {
   /** O botão do passo seguinte, no fundo do cartão: para avançar sem abrir o post. */
   const passo = (p: PostResumo) => {
     if (suspenso) return null;
+    // Pronto (ou já publicado em parte) com redes à mão por fazer: marcar cada uma sem abrir o post.
+    const aMao = p.estado === "pronto" ? porPublicarAMao(p) : [];
+    if (aMao.length) return (
+      <div className="flex flex-wrap gap-2">
+        {aMao.map((y) => (
+          <button key={y.id} type="button" className="btn btn-ghost btn-sm min-w-0 flex-1" onClick={() => setFeita(y)}>
+            <Hand size={15} aria-hidden />Já publiquei no {REDE[y.rede]}
+          </button>
+        ))}
+      </div>
+    );
     const ir = p.estado === "ideia" ? { para: "preparar" as Estado, rotulo: "Começar a preparar", Icone: ArrowRight }
       : p.estado === "preparar" ? (aprova(p) ? { para: "aprovacao" as Estado, rotulo: "Enviar ao cliente", Icone: Send } : { para: "pronto" as Estado, rotulo: "Marcar como pronto", Icone: Check })
       : null;
@@ -223,7 +238,7 @@ function Colunas({ eu, marca, marcas, cliente, coluna, onColuna, filtro }: {
         })}
       </div>
       {publicados ? (
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{por.publicado.length ? por.publicado.map((p) => <CartaoPost key={p.id} post={p} comMarca={!marca} />) : <p className="text-sm text-muted">{filtro ? "Nenhum post com esta procura." : VAZIO.publicado}</p>}</div>
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{por.publicado.length ? por.publicado.map((p) => <CartaoPost key={p.id} post={p} comMarca={!marca} accao={passo(p)} />) : <p className="text-sm text-muted">{filtro ? "Nenhum post com esta procura." : VAZIO.publicado}</p>}</div>
       ) : (
         <>
           <div className="lg:hidden">{lista(coluna)}</div>
@@ -252,7 +267,46 @@ function Colunas({ eu, marca, marcas, cliente, coluna, onColuna, filtro }: {
       <Folha aberta={!!link} titulo="Enviar ao cliente" onFechar={() => setLink(null)}>
         {link && <PartilharLink link={link.link} marca={link.marca} />}
       </Folha>
+      <Folha aberta={!!feita} titulo={feita ? `Publicado no ${REDE[feita.rede]}` : ""} onFechar={() => setFeita(null)}>
+        {feita && <MarcarFeita publicacao={feita} onFeito={(novo) => {
+          setDados((d) => d && d.map((x) => (x.id === novo.id ? novo : x)));
+          setFeita(null);
+          setAviso({ texto: `Marcado como publicado no ${REDE[feita.rede]}.`, perigo: false });
+        }} />}
+      </Folha>
     </>
+  );
+}
+
+/**
+ * «Já publiquei no …» a partir do cartão: a mesma função do ecrã do post (`publicacao_feita`), com o link opcional.
+ * Quando é a última rede por fazer, a base passa o post a «Publicado».
+ */
+function MarcarFeita({ publicacao, onFeito }: { publicacao: PublicacaoCurta; onFeito: (p: PostResumo) => void }) {
+  const [link, setLink] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const enviar = async () => {
+    setOcupado(true);
+    setErro(null);
+    try {
+      onFeito(await api.publicacaoFeita(publicacao.id, link.trim() || null));
+    } catch (err) {
+      setErro(mensagem(err));
+    } finally {
+      setOcupado(false);
+    }
+  };
+  return (
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void enviar(); }}>
+      <div>
+        <label className="field-label" htmlFor="q-link">Link da publicação (opcional)</label>
+        <input id="q-link" className="field" type="url" inputMode="url" placeholder="https://…" value={link} onChange={(e) => setLink(e.target.value)} />
+        <p className="hint">Fica guardado no post e o cliente pode abri-lo no link dele.</p>
+      </div>
+      <Erro texto={erro} />
+      <button type="submit" className="btn btn-primary w-full" disabled={ocupado}>{ocupado ? "A guardar…" : "Marcar como publicada"}</button>
+    </form>
   );
 }
 
