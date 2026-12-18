@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { RefreshCw, Trash2 } from "lucide-react";
-import { api, mensagem, type Ignorado } from "@/lib/api";
+import { api, mensagem, type Ignorado, type RespostaLigar } from "@/lib/api";
 import { PAPEL, REDE, haQuanto } from "@/lib/formato";
 import { useSessao } from "@/lib/sessao";
 import type { Eu, Ligacao, Papel } from "@/lib/tipos";
@@ -94,6 +94,8 @@ function Contas() {
   const [meta, setMeta] = useState(false);
   const [buffer, setBuffer] = useState(false);
   const [ignorados, setIgnorados] = useState<Ignorado[]>([]);
+  // O que a função diz da ligação (por exemplo, uma chave do Buffer sem as permissões dos ficheiros).
+  const [avisos, setAvisos] = useState<string[]>([]);
   const [apagar, setApagar] = useState<Ligacao | null>(null);
   const accao = useAccao();
   useEffect(() => {
@@ -106,7 +108,7 @@ function Contas() {
     } catch { /* sem armazenamento: não há nada para mostrar */ }
     return () => { vivo = false; };
   }, []);
-  const recebe = (r: { ligacoes: Ligacao[]; ignorados: Ignorado[] }) => { setDados(r.ligacoes); setIgnorados(r.ignorados); };
+  const recebe = (r: RespostaLigar) => { setDados(r.ligacoes); setIgnorados(r.ignorados); setAvisos(r.avisos ?? []); };
 
   return (
     <section className="card space-y-4 p-4 sm:p-5">
@@ -170,6 +172,11 @@ function Contas() {
           <ul className="mt-1 list-disc space-y-0.5 pl-5">{ignorados.map((i, n) => <li key={n}>{i.nome}: {i.motivo}</li>)}</ul>
         </div>
       )}
+      {avisos.length > 0 && (
+        <div className="rounded-xl bg-accent-soft px-3.5 py-3 text-sm text-accent-text" role="status">
+          {avisos.map((a, n) => <p key={n}>{a}</p>)}
+        </div>
+      )}
       <Erro texto={accao.erro} />
 
       <div className="flex flex-wrap gap-2">
@@ -200,7 +207,7 @@ function Contas() {
   );
 }
 
-function LigarBuffer({ onFeito }: { onFeito: (r: { ligacoes: Ligacao[]; ignorados: Ignorado[] }) => void }) {
+function LigarBuffer({ onFeito }: { onFeito: (r: RespostaLigar) => void }) {
   const [chave, setChave] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -215,6 +222,7 @@ function LigarBuffer({ onFeito }: { onFeito: (r: { ligacoes: Ligacao[]; ignorado
         <li>Ligue as redes dos seus clientes no Buffer, como já faz.</li>
         <li>
           No Buffer, abra <a className="font-semibold text-ink underline" href="https://publish.buffer.com/settings/api" target="_blank" rel="noreferrer">Definições › API</a> e crie uma chave.
+          Marque também as permissões dos ficheiros (<span className="font-medium text-ink">assets:write</span> e <span className="font-medium text-ink">assets:read</span>): sem elas, os vídeos não entram no Facebook.
         </li>
         <li>Cole a chave aqui.</li>
       </ol>

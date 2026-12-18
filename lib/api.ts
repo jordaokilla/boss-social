@@ -63,6 +63,8 @@ export interface DadosPost {
   marca_id?: string;
   titulo?: string;
   legenda?: string | null;
+  /** As versões da legenda por rede (o objecto inteiro: uma rede que falta fica sem versão). */
+  legendas_rede?: Partial<Record<Rede, string>>;
   formato?: Formato;
   redes?: Rede[];
   data?: string | null;
@@ -85,6 +87,9 @@ export interface Ignorado {
   nome: string;
   motivo: string;
 }
+
+/** O que ligar o Buffer (ou voltar a ler uma ligação) devolve; `avisos` diz o que falta à chave (os ficheiros, por exemplo). */
+export interface RespostaLigar { ligacoes: Ligacao[]; ignorados: Ignorado[]; avisos?: string[] }
 
 /**
  * Todas as leituras e escritas passam por funções do esquema `social`, que conferem o papel de quem chama.
@@ -140,14 +145,17 @@ export const api = {
   canalAtribuir: (canal: string, marca: string | null) => rpc<Ligacao[]>("canal_atribuir", { p_canal: canal, p_marca: marca }),
   ligacaoApagar: (id: string) => rpc<Ligacao[]>("ligacao_apagar", { p_ligacao: id }),
   capacidades: () => funcao<{ meta: boolean }>("social-publicar", { accao: "capacidades" }),
-  ligarBuffer: (chave: string) => funcao<{ ligacoes: Ligacao[]; ignorados: Ignorado[] }>("social-publicar", { accao: "ligar_buffer", chave }),
-  ligacaoActualizar: (id: string) => funcao<{ ligacoes: Ligacao[]; ignorados: Ignorado[] }>("social-publicar", { accao: "actualizar", ligacao: id }),
+  ligarBuffer: (chave: string) => funcao<RespostaLigar>("social-publicar", { accao: "ligar_buffer", chave }),
+  ligacaoActualizar: (id: string) => funcao<RespostaLigar>("social-publicar", { accao: "actualizar", ligacao: id }),
   metaInicio: () => funcao<{ url: string }>("social-publicar", { accao: "meta_inicio" }),
   metaFim: (code: string, state: string) => funcao<{ ligacoes: Ligacao[]; ignorados: Ignorado[] }>("social-publicar", { accao: "meta_fim", code, state }),
 
   // --- BOSS AI
   iaLegendas: (p: { marca: string; titulo: string; legenda?: string | null; formato: Formato; redes: Rede[]; pedido?: string | null }) =>
     funcao<{ legendas: string[] }>("social-ia", { accao: "legendas", ...p }),
+  /** Até 3 versões da legenda que cabem no limite da rede (o BOSS AI nunca as corta a meio). */
+  iaEncurtar: (p: { marca: string; rede: Rede; legenda: string; titulo?: string | null; formato: Formato; video?: boolean }) =>
+    funcao<{ legendas: string[] }>("social-ia", { accao: "encurtar", ...p }),
   iaIdeias: (p: { marca: string; pedido?: string | null; quantas?: number }) =>
     funcao<{ ideias: { titulo: string; formato: Formato; nota: string | null }[] }>("social-ia", { accao: "ideias", ...p }),
 };

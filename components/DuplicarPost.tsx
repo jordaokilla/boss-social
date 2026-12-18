@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { carregarParaPost } from "@/lib/ficheiros";
 import { quando } from "@/lib/formato";
+import { REDES, legendaPara, temVersao } from "@/lib/limites";
 import { lerFicheiro, nomeDeSaida } from "@/lib/partilha";
 import type { Eu, Post } from "@/lib/tipos";
 import { Folha } from "./Folha";
@@ -66,6 +67,8 @@ function Formulario({ eu, post, antes, abrir }: { eu: Eu; post: Post; antes: () 
       marca_id: marca,
       titulo: origem.titulo,
       legenda: origem.legenda,
+      // A versão curta de cada rede (a do X, por exemplo), só das redes do post.
+      legendas_rede: Object.fromEntries(REDES.filter((r) => origem.redes.includes(r) && temVersao(origem, r)).map((r) => [r, legendaPara(origem, r)])),
       formato: origem.formato,
       // Noutro cliente valem as redes dele.
       ...(marca === origem.marca_id ? { redes: origem.redes } : {}),
