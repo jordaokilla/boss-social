@@ -4,7 +4,7 @@ import { SUPABASE_KEY, SUPABASE_URL } from "./config";
 import type {
   RelatorioMes,
   Aprovacao, ClienteBoss, Estado, Eu, Formato, Ligacao, LinkAprovacao, LoteEnviado, Marca, MembroEquipa, Novidade, Painel, Papel,
-  Post, PostResumo, Rede,
+  Post, PostResumo, Rede, Resultados,
 } from "./tipos";
 
 /** Mensagem para a pessoa: a da base (já em português) ou uma genérica quando a falha é de rede. */
@@ -115,6 +115,8 @@ export const api = {
   clientesBoss: (busca?: string) => rpc<ClienteBoss[]>("clientes_boss", { p_busca: busca ?? null }),
   /** O relatório do mês («AAAA-MM») de um cliente. */
   relatorioMes: (marca: string, mes: string) => rpc<RelatorioMes>("relatorio_mes", { p_marca: marca, p_mes: mes }),
+  /** Os números dos posts de um cliente (lidos no Buffer) nos últimos `dias`, comparados com os dias antes. */
+  resultados: (marca: string, dias = 30) => rpc<Resultados>("resultados", { p_marca: marca, p_dias: dias }),
   marcaLink: (id: string, novo = false) => rpc<LinkAprovacao>("marca_link", { p_marca: id, p_novo: novo }),
 
   // --- posts

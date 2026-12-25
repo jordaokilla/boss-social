@@ -16,18 +16,20 @@ import { FalhaGuardar, SinalGuardar, useGuardarSozinho } from "@/components/Guar
 import { NovoPost } from "@/components/NovoPost";
 import { PartilharLink } from "@/components/PartilharLink";
 import { PlanoDoMes } from "@/components/PlanoDoMes";
+import { Resultados } from "@/components/Resultados";
 import { EscolherRedes } from "./Marcas";
 
 export function Marca() {
   return <Moldura>{(eu) => <Abrir eu={eu} />}</Moldura>;
 }
 
-type Separador = "posts" | "marca" | "aprovacao" | "redes";
+type Separador = "posts" | "resultados" | "marca" | "aprovacao" | "redes";
 
 function Abrir({ eu }: { eu: Eu }) {
   const [marca, setMarca] = useState<TMarca | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [sep, setSep] = useState<Separador>("posts");
+  const [ideias, setIdeias] = useState(false);
   const carregar = useCallback(async () => {
     const q = new URLSearchParams(window.location.search);
     const m = q.get("m");
@@ -36,6 +38,7 @@ function Abrir({ eu }: { eu: Eu }) {
       setMarca(await api.marca(m));
       setErro(null);
       if (q.get("novo") === "1") setSep("marca");
+      else if (q.get("s") === "resultados") setSep("resultados");
     } catch (err) {
       setErro(mensagem(err));
     }
@@ -46,7 +49,7 @@ function Abrir({ eu }: { eu: Eu }) {
   }, [carregar]);
   if (erro && !marca) return <ErroDeCarga erro={erro} onTentar={carregar} />;
   if (!marca) return <Carregar />;
-  const separadores: [Separador, string][] = [["posts", "Posts"], ["marca", "Marca"], ["aprovacao", "Aprovação"], ["redes", "Redes"]];
+  const separadores: [Separador, string][] = [["posts", "Posts"], ["resultados", "Resultados"], ["marca", "Marca"], ["aprovacao", "Aprovação"], ["redes", "Redes"]];
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <Link href="/marcas" className="btn btn-ghost btn-sm"><ChevronLeft size={16} aria-hidden />Clientes</Link>
@@ -63,6 +66,10 @@ function Abrir({ eu }: { eu: Eu }) {
         ))}
       </div>
       {sep === "posts" && <Posts marca={marca} />}
+      {sep === "resultados" && <Resultados marca={marca} onRedes={() => setSep("redes")} onIdeias={() => setIdeias(true)} />}
+      <Folha aberta={ideias} titulo="Ideias com o BOSS AI" onFechar={() => setIdeias(false)}>
+        {ideias && <Ideias marca={marca} />}
+      </Folha>
       {sep === "marca" && <Ficha key={marca.id} eu={eu} marca={marca} onGuardada={setMarca} />}
       {sep === "aprovacao" && <Aprovacao eu={eu} marca={marca} />}
       {sep === "redes" && <RedesDaMarca eu={eu} marca={marca} />}
@@ -125,7 +132,7 @@ function Ideias({ marca }: { marca: TMarca }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">
-        O BOSS AI propõe ideias com o que está na ficha de {marca.nome}. Guarde as que quiser: ficam no quadro como ideias, para preparar depois.
+        O BOSS AI propõe ideias com o que está na ficha de {marca.nome} e, quando há números do Buffer, com o que resultou melhor nos posts dele. Guarde as que quiser: ficam no quadro como ideias, para preparar depois.
       </p>
       {semFicha && <p className="rounded-xl bg-accent-soft px-3.5 py-3 text-sm text-accent-text">A ficha deste cliente está vazia. Preencha o separador «Marca» para as ideias saírem com a voz dele.</p>}
       <div>
