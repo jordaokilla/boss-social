@@ -132,6 +132,66 @@ export interface Publicacao {
   erro: string | null;
   publicada_em: string | null;
   canal: { nome: string; avatar: string | null; tipo: "buffer" | "meta" } | null;
+  /** Os números desta rede, lidos no Buffer uma vez por dia (nulo enquanto não há). */
+  numeros?: NumerosPublicacao | null;
+}
+
+/** Os números de um post numa rede, como o Buffer os dá (`reach`, `views`, `reactions`, `comments`, `shares`, `saves`…). */
+export interface NumerosPublicacao {
+  alcance: number;
+  /** Percentagem (0 a 100), nula quando a rede não dá com que a calcular. */
+  envolvimento: number | null;
+  numeros: Record<string, number>;
+  numeros_em: string | null;
+}
+
+/** A soma dos números de vários posts (`social._metricas_totais`). */
+export interface Totais {
+  posts: number;
+  alcance: number;
+  visualizacoes: number;
+  gostos: number;
+  comentarios: number;
+  partilhas: number;
+  guardados: number;
+  seguidores: number;
+  cliques: number;
+  /** A média do envolvimento dos posts, em percentagem. */
+  envolvimento: number | null;
+}
+
+/** Um post de uma rede com os números (feito no BOSS ou fora dele, na aplicação da rede). */
+export interface PostComNumeros {
+  id: string;
+  rede: Rede;
+  publicado_em: string;
+  formato: Formato;
+  /** Segundos, nos vídeos. */
+  duracao: number | null;
+  texto: string;
+  capa: string | null;
+  link: string | null;
+  numeros: Record<string, number>;
+  alcance: number;
+  envolvimento: number | null;
+  numeros_em: string | null;
+  /** O post do BOSS que o publicou, quando foi publicado pelo BOSS. */
+  post: { id: string; titulo: string } | null;
+}
+
+/** Os resultados de um cliente num período (`social.resultados`). */
+export interface Resultados {
+  marca: MarcaResumo;
+  dias: number;
+  de: string;
+  ate: string;
+  /** Os canais do Buffer do cliente, com a última leitura dos números e o erro dela. */
+  canais: { rede: Rede; nome: string; avatar: string | null; lido_em: string | null; erro: string | null }[];
+  totais: Totais;
+  /** O mesmo número de dias antes, para comparar. */
+  antes: Totais;
+  por_rede: Partial<Record<Rede, Totais>>;
+  posts: PostComNumeros[];
 }
 
 export interface Historico {
@@ -261,10 +321,14 @@ export interface RelatorioMes {
     capa: Capa | null;
     ficheiros: number;
     links: { rede: Rede; link: string }[];
+    /** Quantas pessoas viram o post, somando as redes (nulo sem números). */
+    alcance?: number | null;
   }[];
   por_rede: Partial<Record<Rede, number>>;
   aprovados: number;
   alteracoes: number;
   a_espera: number;
   mes_seguinte: number;
+  /** Os números do mês, do Buffer (nulo quando o cliente não tem canais do Buffer). */
+  resultados?: { totais: Totais; antes: Totais; por_rede: Partial<Record<Rede, Totais>>; melhores: PostComNumeros[] } | null;
 }

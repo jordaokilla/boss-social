@@ -30,7 +30,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Ficheiros: balde público `social`, em `<empresa>/<post>/<nome>` (logótipos em `<empresa>/marcas/<nome>`); as imagens
   são convertidas para JPEG no navegador (`lib/ficheiros.ts`), porque o Instagram só aceita JPEG.
 - BOSS AI (`social-ia`, appbossao): propõe ideias e legendas com a ficha da marca. Não grava nem envia nada: a pessoa
-  escolhe e guarda. Para o modelo segue só a marca e os títulos dos últimos posts, sem o contacto do cliente.
+  escolhe e guarda. Para o modelo segue só a marca, os títulos dos últimos posts e os textos e números dos posts que mais e menos resultaram, sem o contacto do cliente.
 - Trabalho em lote e repetido: «Enviar ao cliente» (`components/EnviarAoCliente.tsx`, função `posts_pedir_aprovacao`)
   passa de uma vez os posts «A preparar» escolhidos para «À espera do cliente» e mostra o link para partilhar (os
   vazios, sem legenda nem ficheiro, não seguem); «Duplicar o post» (`components/DuplicarPost.tsx`) cria um post novo
@@ -63,6 +63,16 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   `relatorio_mes`): o que saiu no mês com os links de cada rede, por rede, aprovados e alterações pedidas, e o que já
   está marcado para o mês seguinte. Sem o título nem as notas da agência. A agência envia o resumo do seu WhatsApp ou
   e-mail, ou guarda em PDF (a impressão sai sempre em claro e sem a moldura).
+- Resultados (separador «Resultados» do cliente, `components/Resultados.tsx`, função `resultados`): os números dos
+  posts lidos no Buffer uma vez por dia (função `social-publicar`, acção `metricas`, appbossao), incluindo os posts
+  feitos fora do BOSS; totais contra o mesmo número de dias antes, por rede, lista por envolvimento, alcance ou data, e
+  «O que está a resultar» (`lib/resultados.ts`: formato, duração dos vídeos, período do dia e dia da semana em Luanda,
+  tamanho da legenda, pedido de comentários; só com 8 posts ou mais e grupos de 3; testes em
+  `base-de-testes/resultados.test.mjs`). A chave do Buffer precisa de `insights:read`; sem ela o separador mostra o erro.
+  Os números também aparecem em cada rede do post e no relatório do mês. O BOSS AI usa os melhores e os piores posts
+  ao propor ideias e legendas.
+- Páginas públicas `/privacidade` e `/eliminar-dados` (`components/PaginaLegal.tsx`, sem conta): exigidas pela Meta
+  para a aplicação do Instagram e do Messenger. O responsável e o e-mail de contacto mudam-se em `PaginaLegal.tsx`.
 - Português de Angola formal, com palavras simples.
 - As provas da base correm em `base-de-testes/provas_*.mjs`, contra a base de testes, com as contas de
   `01_dados_agencia.sql` (a senha vem da variável `SENHA`, nunca fica no repositório). `dados_de_exemplo.mjs` arquiva o

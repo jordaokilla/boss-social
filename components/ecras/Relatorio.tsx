@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Mail, MessageCircle, Printer } from "lucide-react";
 import { api } from "@/lib/api";
 import { FORMATO, MESES, REDE, hojeEmLuanda, telemovel } from "@/lib/formato";
-import type { Marca, RelatorioMes, Rede } from "@/lib/tipos";
+import { numero, pct, variacao } from "@/lib/resultados";
+import type { Marca, RelatorioMes, Rede, Totais } from "@/lib/tipos";
 import { ErroDeCarga, Logo, Miniatura, useCarga } from "@/components/comum";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { BotaoCopiar } from "@/components/PartilharLink";
@@ -88,6 +89,13 @@ function textoDoResumo(r: RelatorioMes, contacto: string | null): string {
     r.publicados.length === 1 ? `• 1 post publicado${redes ? ` (${redes})` : ""}` : `• ${r.publicados.length} posts publicados${redes ? ` (${redes})` : ""}`,
   ];
   if (r.marca.aprovacao && r.aprovados) linhas.push(`• ${r.aprovados} aprovados por si`);
+  const t = r.resultados?.totais;
+  if (t && t.posts > 0) {
+    const v = variacao(t.alcance, r.resultados?.antes.alcance);
+    const mesAntes = MESES[Number(somaMes(r.mes, -1).slice(5)) - 1];
+    linhas.push(`• ${numero(t.alcance)} pessoas alcançadas${v != null ? ` (${v >= 0 ? "+" : ""}${v}% face a ${mesAntes})` : ""}`);
+    if (t.envolvimento != null) linhas.push(`• ${pct(t.envolvimento)} de envolvimento médio`);
+  }
   if (r.publicados.length) {
     linhas.push("", "Os posts:");
     r.publicados.forEach((p, i) => {
@@ -162,6 +170,8 @@ function OMes({ relatorio: r }: { relatorio: RelatorioMes }) {
         </div>
       )}
 
+      {r.resultados && r.resultados.totais.posts > 0 && <ResultadosDoMes r={r} />}
+
       <div>
         <h2 className="mb-2.5 font-display text-sm font-bold">O que saiu</h2>
         {r.publicados.length === 0 ? (
@@ -178,6 +188,7 @@ function OMes({ relatorio: r }: { relatorio: RelatorioMes }) {
                     {diaCurto(p.publicado_em)} · {FORMATO[p.formato]}{p.ficheiros > 1 ? ` (${p.ficheiros})` : ""} · {p.redes.map((x) => REDE[x]).join(", ")}
                   </p>
                   <p className="mt-0.5 line-clamp-2 text-[15px] leading-snug">{resumoDaLegenda(p.legenda, 200) || <span className="text-muted">Sem legenda.</span>}</p>
+                  {p.alcance ? <p className="mt-0.5 text-sm"><b className="tabular-nums">{numero(p.alcance)}</b> <span className="text-muted">pessoas alcançadas</span></p> : null}
                   {p.links.length > 0 && (
                     <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                       {p.links.map((l) => (
@@ -200,5 +211,59 @@ function OMes({ relatorio: r }: { relatorio: RelatorioMes }) {
         </p>
       )}
     </article>
+  );
+}
+
+/** Os números do mês (do Buffer), comparados com o mês antes, e os posts que chegaram a mais pessoas. */
+function ResultadosDoMes({ r }: { r: RelatorioMes }) {
+  const res = r.resultados!;
+  const mesAntes = MESES[Number(somaMes(r.mes, -1).slice(5)) - 1];
+  const cartoes: [string, string, number | null, number | null][] = [
+    ["Pessoas alcançadas", numero(res.totais.alcance), res.totais.alcance, res.antes.alcance],
+    ["Envolvimento médio", pct(res.totais.envolvimento), res.totais.envolvimento, res.antes.envolvimento],
+    ["Comentários", numero(res.totais.comentarios), res.totais.comentarios, res.antes.comentarios],
+    ["Guardados e partilhas", numero(res.totais.guardados + res.totais.partilhas), res.totais.guardados + res.totais.partilhas, res.antes.guardados + res.antes.partilhas],
+  ];
+  const redes = (Object.entries(res.por_rede) as [Rede, Totais][]).filter(([, t]) => t.posts > 0).sort((a, b) => b[1].alcance - a[1].alcance);
+  return (
+    <div className="space-y-3">
+      <div>
+        <h2 className="font-display text-sm font-bold">Resultados</h2>
+        <p className="text-xs text-muted">Todos os posts das redes no mês, comparados com {mesAntes}.</p>
+      </div>
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        {cartoes.map(([rotulo, valor, agora, antes]) => {
+          const v = variacao(agora, antes);
+          return (
+            <div key={rotulo} className="rounded-xl border border-line p-3 break-inside-avoid">
+              <p className="font-display text-2xl font-bold tabular-nums">{valor}</p>
+              <p className="text-xs font-semibold text-muted">{rotulo}</p>
+              {v != null && <p className={`text-xs font-semibold ${v >= 0 ? "text-success" : "text-danger"}`}>{v >= 0 ? "+" : ""}{v}% face a {mesAntes}</p>}
+            </div>
+          );
+        })}
+      </div>
+      {redes.length > 1 && (
+        <p className="flex flex-wrap gap-1.5">
+          {redes.map(([k, t]) => <span key={k} className="pill bg-divider text-ink">{REDE[k]} · {numero(t.alcance)} pessoas</span>)}
+        </p>
+      )}
+      {res.melhores.length > 0 && (
+        <div className="break-inside-avoid">
+          <h3 className="mb-1.5 text-xs font-semibold text-muted">Os posts que chegaram a mais pessoas</h3>
+          <ol className="space-y-1.5">
+            {res.melhores.map((p, i) => (
+              <li key={p.id} className="flex items-baseline gap-2 text-sm">
+                <span className="font-display font-bold tabular-nums">{i + 1}.</span>
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-1">{resumoDaLegenda(p.texto, 90) || FORMATO[p.formato]}</span>
+                  <span className="text-xs text-muted">{REDE[p.rede]} · {diaCurto(p.publicado_em)} · {numero(p.alcance)} pessoas{p.envolvimento != null ? ` · ${pct(p.envolvimento)} de envolvimento` : ""}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
   );
 }

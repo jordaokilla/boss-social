@@ -8,7 +8,8 @@ import { enderecoFicheiro } from "@/lib/config";
 import { ACEITA, apagarDoArmazenamento, carregarParaPost } from "@/lib/ficheiros";
 import { ESTADO_PUBLICACAO, FORMATO, REDE, doCampoData, haQuanto, jaPassou, paraCampoData, quando } from "@/lib/formato";
 import { NOME_DA_REDE, REDES, bloqueiam, legendaPara, mensagemAcima, redesAcima, temVersao, type LegendasRede } from "@/lib/limites";
-import type { Eu, Formato, LinkAprovacao, Post as TPost, PostCliente, Publicacao, Rede } from "@/lib/tipos";
+import { numero, pct } from "@/lib/resultados";
+import type { Eu, Formato, LinkAprovacao, NumerosPublicacao, Post as TPost, PostCliente, Publicacao, Rede } from "@/lib/tipos";
 import { Folha } from "@/components/Folha";
 import { Erro, ErroDeCarga, EstadoPill, Logo, useAccao, useCarga } from "@/components/comum";
 import { DatasRapidas } from "@/components/DatasRapidas";
@@ -615,6 +616,7 @@ function Publicacoes({ post, onFeita }: { post: TPost; onFeita: (y: Publicacao) 
                 : y.modo === "auto" ? `Sai sozinha${y.canal ? ` por ${y.canal.nome}` : ""}${y.para && y.estado === "agendada" ? ` · ${quando(y.para)}` : ""}`
                 : "Publica-se à mão"}
             </p>
+            {y.numeros && <NumerosDaRede n={y.numeros} />}
             {y.estado === "falhou" && y.erro && <p className="mt-1 flex gap-1.5 text-sm font-medium text-danger"><CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden />{y.erro}</p>}
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -631,6 +633,19 @@ function Publicacoes({ post, onFeita }: { post: TPost; onFeita: (y: Publicacao) 
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Os números desta rede (do Buffer, lidos uma vez por dia). */
+function NumerosDaRede({ n }: { n: NumerosPublicacao }) {
+  const partes: [number | null | undefined, string][] = [
+    [n.alcance, "pessoas"], [n.numeros.comments, "comentários"], [n.numeros.saves, "guardados"], [n.numeros.shares, "partilhas"],
+  ];
+  return (
+    <p className="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5 text-sm" title={n.numeros_em ? `Números de ${quando(n.numeros_em)}` : undefined}>
+      {n.envolvimento != null && <span><b className="tabular-nums">{pct(n.envolvimento)}</b> <span className="text-muted">envolvimento</span></span>}
+      {partes.filter(([v]) => v).map(([v, nome]) => <span key={nome}><b className="tabular-nums">{numero(v)}</b> <span className="text-muted">{nome}</span></span>)}
+    </p>
   );
 }
 
