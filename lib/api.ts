@@ -155,7 +155,7 @@ export const api = {
 
   // --- BOSS AI
   iaLegendas: (p: { marca: string; titulo: string; legenda?: string | null; formato: Formato; redes: Rede[]; pedido?: string | null }) =>
-    funcao<{ legendas: string[] }>("social-ia", { accao: "legendas", ...p }),
+    funcao<{ legendas: string[]; x?: (string | null)[] }>("social-ia", { accao: "legendas", ...p }),
   /** Até 3 versões da legenda que cabem no limite da rede (o BOSS AI nunca as corta a meio). */
   iaEncurtar: (p: { marca: string; rede: Rede; legenda: string; titulo?: string | null; formato: Formato; video?: boolean }) =>
     funcao<{ legendas: string[] }>("social-ia", { accao: "encurtar", ...p }),
