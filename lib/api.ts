@@ -4,7 +4,7 @@ import { SUPABASE_KEY, SUPABASE_URL } from "./config";
 import type {
   RelatorioMes,
   Aprovacao, ClienteBoss, Estado, Eu, Formato, Ligacao, LinkAprovacao, LoteEnviado, Marca, MembroEquipa, Novidade, Painel, Papel,
-  Post, PostResumo, Rede, Resultados,
+  HorariosBuffer, Post, PostResumo, Rede, Resultados,
 } from "./tipos";
 
 /** Mensagem para a pessoa: a da base (já em português) ou uma genérica quando a falha é de rede. */
@@ -140,6 +140,7 @@ export const api = {
   /** «Publicar agora»: a função envia já as redes ligadas e devolve o post como ficou. */
   publicarAgora: async (post: string) => (await funcao<{ post: Post }>("social-publicar", { accao: "post", post })).post,
   /** Pergunta pelos envios que as redes ainda estão a preparar. */
+  horariosBuffer: (post: string) => funcao<HorariosBuffer>("social-publicar", { accao: "horarios", post }),
   confirmarEnvios: async (post: string) => (await funcao<{ post: Post }>("social-publicar", { accao: "confirmar", post })).post,
 
   // --- contas ligadas

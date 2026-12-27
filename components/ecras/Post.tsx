@@ -13,6 +13,7 @@ import type { Eu, Formato, LinkAprovacao, NumerosPublicacao, Post as TPost, Post
 import { Folha } from "@/components/Folha";
 import { Erro, ErroDeCarga, EstadoPill, Logo, useAccao, useCarga } from "@/components/comum";
 import { DatasRapidas } from "@/components/DatasRapidas";
+import { HorariosBuffer } from "@/components/HorariosBuffer";
 import { FalhaGuardar, SinalGuardar, useGuardarSozinho } from "@/components/GuardarSozinho";
 import { Cartao } from "@/components/ecras/Aprovar";
 import { Carregar, Moldura } from "@/components/Moldura";
@@ -283,6 +284,11 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
             <input id="p-data" type="datetime-local" className="field" value={c.data} disabled={fechado} onChange={(e) => setC({ ...c, data: e.target.value })} />
             {!fechado && <DatasRapidas valor={c.data} onMudar={(data) => setC({ ...c, data })} />}
             {!fechado && <p className="hint">Hora de Luanda. Pode ficar sem data.</p>}
+            {!fechado && post.redes_ligadas.length > 0 && (
+              <HorariosBuffer post={post.id} valor={c.data} onMudar={(data) => setC({ ...c, data })}
+                publicarAgora={post.estado === "pronto" && automaticas.length > 0 && !aEnviar && !ocupado
+                  ? () => fazer(async () => aplicar(await api.publicarAgora(post.id))) : undefined} />
+            )}
           </div>
           <div>
             <label className="field-label" htmlFor="p-formato">Formato</label>
