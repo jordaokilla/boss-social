@@ -118,11 +118,12 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
   const buffer = useHorariosBuffer(post.id, !fechado && post.redes_ligadas.length > 0);
   const dataPorOmissao = useRef(false);
   useEffect(() => {
-    if (dataPorOmissao.current || fechado || !buffer.livre) return;
+    // Num post pronto, pôr uma data fazia-o sair sozinho: aí a data é sempre escolha da pessoa.
+    if (dataPorOmissao.current || fechado || post.estado === "pronto" || !buffer.livre) return;
     dataPorOmissao.current = true;
     const livre = buffer.livre.valor;
     setC((x) => (x.data ? x : { ...x, data: livre }));
-  }, [buffer.livre, fechado]);
+  }, [buffer.livre, fechado, post.estado]);
   // À espera do cliente ou já aprovado, o que o cliente viu não muda sem voltar a «A preparar».
   const trancado = post.estado === "aprovacao" || post.estado === "pronto" || fechado;
   const pedeAprovacao = post.marca_completa?.aprovacao ?? true;
