@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ChevronLeft, CircleAlert, Copy, ExternalLink, Eye, ImagePlus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarCheck, ChevronLeft, CircleAlert, Copy, ExternalLink, Eye, ImagePlus, Sparkles, Trash2 } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { enderecoFicheiro } from "@/lib/config";
 import { ACEITA, apagarDoArmazenamento, carregarParaPost } from "@/lib/ficheiros";
@@ -13,7 +13,7 @@ import type { Eu, Formato, LinkAprovacao, NumerosPublicacao, Post as TPost, Post
 import { Folha } from "@/components/Folha";
 import { Erro, ErroDeCarga, EstadoPill, Logo, useAccao, useCarga } from "@/components/comum";
 import { DatasRapidas } from "@/components/DatasRapidas";
-import { HorariosBuffer } from "@/components/HorariosBuffer";
+import { useHorariosBuffer } from "@/components/HorariosBuffer";
 import { FalhaGuardar, SinalGuardar, useGuardarSozinho } from "@/components/GuardarSozinho";
 import { Cartao } from "@/components/ecras/Aprovar";
 import { Carregar, Moldura } from "@/components/Moldura";
@@ -113,6 +113,16 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
   const gestor = eu.papel === "gestor";
   const suspenso = eu.modulo !== "activo";
   const fechado = post.estado === "publicado";
+  // Os horários do Buffer entram nas opções da data; um post sem data vem com «Próximo espaço livre» (uma vez só:
+  // se a pessoa tirar a data depois, fica sem data).
+  const buffer = useHorariosBuffer(post.id, !fechado && post.redes_ligadas.length > 0);
+  const dataPorOmissao = useRef(false);
+  useEffect(() => {
+    if (dataPorOmissao.current || fechado || !buffer.livre) return;
+    dataPorOmissao.current = true;
+    const livre = buffer.livre.valor;
+    setC((x) => (x.data ? x : { ...x, data: livre }));
+  }, [buffer.livre, fechado]);
   // À espera do cliente ou já aprovado, o que o cliente viu não muda sem voltar a «A preparar».
   const trancado = post.estado === "aprovacao" || post.estado === "pronto" || fechado;
   const pedeAprovacao = post.marca_completa?.aprovacao ?? true;
@@ -282,12 +292,13 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
           <div>
             <label className="field-label" htmlFor="p-data">{fechado ? "Data marcada" : "Quando se publica"}</label>
             <input id="p-data" type="datetime-local" className="field" value={c.data} disabled={fechado} onChange={(e) => setC({ ...c, data: e.target.value })} />
-            {!fechado && <DatasRapidas valor={c.data} onMudar={(data) => setC({ ...c, data })} />}
-            {!fechado && <p className="hint">Hora de Luanda. Pode ficar sem data.</p>}
-            {!fechado && post.redes_ligadas.length > 0 && (
-              <HorariosBuffer post={post.id} valor={c.data} onMudar={(data) => setC({ ...c, data })}
-                publicarAgora={post.estado === "pronto" && automaticas.length > 0 && !aEnviar && !ocupado
-                  ? () => fazer(async () => aplicar(await api.publicarAgora(post.id))) : undefined} />
+            {!fechado && <DatasRapidas valor={c.data} antes={buffer.opcoes} onMudar={(data) => setC({ ...c, data })} />}
+            {!fechado && (
+              <p className="hint">
+                Hora de Luanda. Pode ficar sem data.
+                {buffer.comBuffer && " Os horários do Buffer só marcam a data: o BOSS envia sozinho a essa hora."}
+                {buffer.aviso && ` ${buffer.aviso}`}
+              </p>
             )}
           </div>
           <div>
@@ -377,9 +388,8 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
               </p>
               <Publicacoes post={post} onFeita={setFeita} />
               {automaticas.length > 0 && (
-                <button type="button" className="btn btn-primary w-full" disabled={ocupado || aEnviar} onClick={() => fazer(async () => aplicar(await api.publicarAgora(post.id)))}>
-                  {ocupado ? "A enviar para as redes…" : automaticas.some((y) => y.estado === "falhou") ? "Tentar publicar outra vez" : "Publicar agora nas redes ligadas"}
-                </button>
+                <PublicarNasRedes data={post.data} aEnviar={ocupado || aEnviar} falhou={automaticas.some((y) => y.estado === "falhou")}
+                  onPublicarAgora={() => fazer(async () => aplicar(await api.publicarAgora(post.id)))} />
               )}
               <PublicarAMao post={post} comPartilha={post.publicacoes.length === 0 || post.publicacoes.some((y) => y.modo === "manual" && y.estado !== "publicada")} />
               <button type="button" className={`btn w-full ${automaticas.length > 0 ? "btn-ghost" : "btn-primary"}`} disabled={ocupado || aEnviar} onClick={() => mover("publicado")}>
@@ -463,6 +473,46 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
         </div>
       </Folha>
     </div>
+  );
+}
+
+/**
+ * O que fazer com as redes que se publicam sozinhas. Com uma data por vir, o post já está marcado e sai sozinho a essa
+ * hora: não há botão principal a dizer «agora», para não se confundir com o horário escolhido. «Publicar agora» fica
+ * para quem quer mesmo sair já, e pede sempre confirmação, porque o que sai não se desfaz.
+ */
+function PublicarNasRedes({ data, aEnviar, falhou, onPublicarAgora }: { data: string | null; aEnviar: boolean; falhou: boolean; onPublicarAgora: () => void }) {
+  const [confirmar, setConfirmar] = useState(false);
+  const marcado = !!data && !jaPassou(data) && !falhou;
+  if (aEnviar) return <button type="button" className="btn btn-primary w-full" disabled>A enviar para as redes…</button>;
+  if (confirmar) {
+    return (
+      <div className="rounded-xl bg-accent-soft p-3.5">
+        <p className="text-[15px] text-ink">
+          Publicar já nas redes ligadas{marcado ? `, em vez de ${quando(data)}` : ""}? Depois de sair, não se desfaz.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" className="btn btn-primary" onClick={() => { setConfirmar(false); onPublicarAgora(); }}>Sim, publicar agora</button>
+          <button type="button" className="btn btn-ghost" onClick={() => setConfirmar(false)}>Não</button>
+        </div>
+      </div>
+    );
+  }
+  if (marcado) {
+    return (
+      <>
+        <p className="flex items-start gap-2 rounded-xl border border-line p-3.5 text-[15px]">
+          <CalendarCheck size={18} className="mt-0.5 shrink-0 text-accent-text" aria-hidden />
+          <span>Marcado: sai sozinho <strong>{quando(data)}</strong> nas redes ligadas. Não precisa de fazer mais nada.</span>
+        </p>
+        <button type="button" className="btn btn-quiet w-full" onClick={() => setConfirmar(true)}>Publicar agora, sem esperar</button>
+      </>
+    );
+  }
+  return (
+    <button type="button" className="btn btn-primary w-full" onClick={() => setConfirmar(true)}>
+      {falhou ? "Tentar publicar outra vez" : "Publicar agora nas redes ligadas"}
+    </button>
   );
 }
 
