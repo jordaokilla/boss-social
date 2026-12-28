@@ -21,8 +21,13 @@ export function atalhosDeData(): { rotulo: string; valor: string }[] {
 }
 
 /** Botões pequenos por baixo do campo da data, para não ter de abrir o calendário do telemóvel. */
-export function DatasRapidas({ valor, onMudar }: { valor: string; onMudar: (v: string) => void }) {
-  const atalhos = atalhosDeData();
+export function DatasRapidas({ valor, onMudar, antes = [] }: {
+  valor: string;
+  onMudar: (v: string) => void;
+  /** Opções que vêm primeiro no mesmo grupo (os horários do Buffer). */
+  antes?: { rotulo: string; valor: string }[];
+}) {
+  const atalhos = [...antes, ...atalhosDeData().filter((a) => !antes.some((b) => b.valor === a.valor))];
   return (
     <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Escolher a data com um toque">
       {atalhos.map((a) => (
