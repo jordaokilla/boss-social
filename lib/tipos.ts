@@ -332,3 +332,12 @@ export interface RelatorioMes {
   /** Os números do mês, do Buffer (nulo quando o cliente não tem canais do Buffer). */
   resultados?: { totais: Totais; antes: Totais; por_rede: Partial<Record<Rede, Totais>>; melhores: PostComNumeros[] } | null;
 }
+
+/** O horário do Buffer para a data do post (acção «horarios» da função `social-publicar`). */
+export interface PropostaHorario { quando: string; rede: string; nome: string }
+export interface HorariosBuffer {
+  canais: { rede: string; nome: string; pausado: boolean; fila: number }[];
+  proximo: PropostaHorario | null;
+  livre: PropostaHorario | null;
+  erro?: string;
+}

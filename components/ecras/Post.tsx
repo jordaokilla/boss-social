@@ -13,6 +13,7 @@ import type { Eu, Formato, LinkAprovacao, NumerosPublicacao, Post as TPost, Post
 import { Folha } from "@/components/Folha";
 import { Erro, ErroDeCarga, EstadoPill, Logo, useAccao, useCarga } from "@/components/comum";
 import { DatasRapidas } from "@/components/DatasRapidas";
+import { HorariosBuffer } from "@/components/HorariosBuffer";
 import { FalhaGuardar, SinalGuardar, useGuardarSozinho } from "@/components/GuardarSozinho";
 import { Cartao } from "@/components/ecras/Aprovar";
 import { Carregar, Moldura } from "@/components/Moldura";
@@ -283,6 +284,11 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
             <input id="p-data" type="datetime-local" className="field" value={c.data} disabled={fechado} onChange={(e) => setC({ ...c, data: e.target.value })} />
             {!fechado && <DatasRapidas valor={c.data} onMudar={(data) => setC({ ...c, data })} />}
             {!fechado && <p className="hint">Hora de Luanda. Pode ficar sem data.</p>}
+            {!fechado && post.redes_ligadas.length > 0 && (
+              <HorariosBuffer post={post.id} valor={c.data} onMudar={(data) => setC({ ...c, data })}
+                publicarAgora={post.estado === "pronto" && automaticas.length > 0 && !aEnviar && !ocupado
+                  ? () => fazer(async () => aplicar(await api.publicarAgora(post.id))) : undefined} />
+            )}
           </div>
           <div>
             <label className="field-label" htmlFor="p-formato">Formato</label>
@@ -417,7 +423,11 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
       </Folha>
 
       <Folha aberta={ia} titulo="Legendas do BOSS AI" onFechar={() => setIa(false)}>
-        {ia && <Legendas post={post} campos={c} onEscolher={(t) => { setC({ ...c, legenda: t }); setIa(false); }} />}
+        {ia && <Legendas post={post} campos={c} onEscolher={(t, x) => {
+          setC({ ...c, legenda: t, ...(x ? { legendas_rede: { ...c.legendas_rede, x } } : {}) });
+          if (x) abrir("x");
+          setIa(false);
+        }} />}
       </Folha>
 
       <Folha aberta={!!encurtar} titulo={encurtar ? `Versões para o ${NOME_DA_REDE[encurtar]} do BOSS AI` : ""} onFechar={() => setEncurtar(null)}>
@@ -680,13 +690,13 @@ function NotaCurta({ rotulo, exemplo, botao, onConfirmar, ocupado, erro }: { rot
   );
 }
 
-function Legendas({ post, campos, onEscolher }: { post: TPost; campos: Campos; onEscolher: (t: string) => void }) {
+function Legendas({ post, campos, onEscolher }: { post: TPost; campos: Campos; onEscolher: (t: string, x: string | null) => void }) {
   const [pedido, setPedido] = useState("");
-  const [legendas, setLegendas] = useState<string[] | null>(null);
+  const [legendas, setLegendas] = useState<{ texto: string; x: string | null }[] | null>(null);
   const { ocupado, erro, fazer } = useAccao();
   const pedir = () => fazer(async () => {
     const r = await api.iaLegendas({ marca: post.marca_id, titulo: campos.titulo, legenda: campos.legenda || null, formato: campos.formato, redes: campos.redes, pedido: pedido.trim() || null });
-    setLegendas(r.legendas);
+    setLegendas(r.legendas.map((texto, i) => ({ texto, x: r.x?.[i] ?? null })));
   });
   return (
     <div className="space-y-4">
@@ -699,10 +709,16 @@ function Legendas({ post, campos, onEscolher }: { post: TPost; campos: Campos; o
       <button type="button" className="btn btn-primary w-full" disabled={ocupado} onClick={pedir}>
         <Sparkles size={16} aria-hidden />{ocupado ? "A escrever…" : legendas ? "Escrever outras" : campos.legenda.trim() ? "Melhorar a minha legenda" : "Escrever legendas"}
       </button>
-      {legendas?.map((t, i) => (
+      {legendas?.map((l, i) => (
         <div key={i} className="rounded-xl border border-line p-3.5">
-          <p className="text-[15px] whitespace-pre-wrap">{t}</p>
-          <button type="button" className="btn btn-ghost btn-sm mt-3" onClick={() => onEscolher(t)}>Usar esta</button>
+          <p className="text-[15px] whitespace-pre-wrap">{l.texto}</p>
+          {l.x && (
+            <div className="mt-3 border-t border-divider pt-3">
+              <p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Versão para o X</p>
+              <p className="mt-1 text-[15px] whitespace-pre-wrap">{l.x}</p>
+            </div>
+          )}
+          <button type="button" className="btn btn-ghost btn-sm mt-3" onClick={() => onEscolher(l.texto, l.x)}>{l.x ? "Usar esta e a do X" : "Usar esta"}</button>
         </div>
       ))}
     </div>

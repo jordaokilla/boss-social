@@ -4,7 +4,7 @@ import { SUPABASE_KEY, SUPABASE_URL } from "./config";
 import type {
   RelatorioMes,
   Aprovacao, ClienteBoss, Estado, Eu, Formato, Ligacao, LinkAprovacao, LoteEnviado, Marca, MembroEquipa, Novidade, Painel, Papel,
-  Post, PostResumo, Rede, Resultados,
+  HorariosBuffer, Post, PostResumo, Rede, Resultados,
 } from "./tipos";
 
 /** Mensagem para a pessoa: a da base (já em português) ou uma genérica quando a falha é de rede. */
@@ -140,6 +140,7 @@ export const api = {
   /** «Publicar agora»: a função envia já as redes ligadas e devolve o post como ficou. */
   publicarAgora: async (post: string) => (await funcao<{ post: Post }>("social-publicar", { accao: "post", post })).post,
   /** Pergunta pelos envios que as redes ainda estão a preparar. */
+  horariosBuffer: (post: string) => funcao<HorariosBuffer>("social-publicar", { accao: "horarios", post }),
   confirmarEnvios: async (post: string) => (await funcao<{ post: Post }>("social-publicar", { accao: "confirmar", post })).post,
 
   // --- contas ligadas
@@ -154,7 +155,7 @@ export const api = {
 
   // --- BOSS AI
   iaLegendas: (p: { marca: string; titulo: string; legenda?: string | null; formato: Formato; redes: Rede[]; pedido?: string | null }) =>
-    funcao<{ legendas: string[] }>("social-ia", { accao: "legendas", ...p }),
+    funcao<{ legendas: string[]; x?: (string | null)[] }>("social-ia", { accao: "legendas", ...p }),
   /** Até 3 versões da legenda que cabem no limite da rede (o BOSS AI nunca as corta a meio). */
   iaEncurtar: (p: { marca: string; rede: Rede; legenda: string; titulo?: string | null; formato: Formato; video?: boolean }) =>
     funcao<{ legendas: string[] }>("social-ia", { accao: "encurtar", ...p }),
