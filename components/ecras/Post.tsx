@@ -301,6 +301,14 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
                 {buffer.aviso && ` ${buffer.aviso}`}
               </p>
             )}
+            {!fechado && c.redes.length > 0 && post.redes_ligadas.length === 0 && (
+              <p className="hint">
+                Sem horários do Buffer: {post.marca_completa?.nome ? `o cliente ${post.marca_completa.nome}` : "este cliente"} ainda não tem contas ligadas.{" "}
+                {gestor
+                  ? <Link href="/gestao" className="font-semibold text-ink underline">Ligar as contas dele em Gestão</Link>
+                  : "Um gestor pode ligá-las em Gestão."}
+              </p>
+            )}
           </div>
           <div>
             <label className="field-label" htmlFor="p-formato">Formato</label>

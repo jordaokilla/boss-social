@@ -30,6 +30,7 @@ export function useHorariosBuffer(post: string, activo: boolean) {
   let aviso: string | null = null;
   if (erro) aviso = "Não foi possível ler os horários do Buffer agora.";
   else if (dados?.erro) aviso = `O Buffer respondeu com erro: ${dados.erro}`;
+  else if (dados && dados.canais.length === 0) aviso = "As redes deste post não estão no Buffer, por isso não há horários do Buffer.";
   else if (dados && dados.canais.length > 0 && opcoes.length === 0) {
     aviso = pausados.length === dados.canais.length ? "A fila do Buffer está em pausa." : "Sem horários no Buffer nos próximos 14 dias.";
   } else if (pausados.length > 0) aviso = `Em pausa no Buffer: ${pausados.join(", ")}.`;
