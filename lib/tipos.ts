@@ -89,8 +89,10 @@ export interface PostResumo {
   redes: Rede[];
   data: string | null;
   estado: Estado;
-  /** O que o cliente pediu para mudar (enquanto a agência não voltar a enviar). */
+  /** O que o cliente (ou a agência) pediu para mudar, enquanto o post não voltar a ser enviado ou dado como pronto. */
   alteracao: string | null;
+  /** Quem pediu a alteração: o cliente (no link) ou a agência («Pedir alterações»). */
+  alteracao_de?: "cliente" | "agencia" | null;
   pedido_em: string | null;
   aprovado_em: string | null;
   aprovado_por: string | null;

@@ -2,14 +2,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ChevronLeft, CircleAlert, Copy, ExternalLink, Eye, ImagePlus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, CircleAlert, Copy, ExternalLink, Eye, ImagePlus, MessageSquareWarning, Sparkles, Trash2 } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { enderecoFicheiro } from "@/lib/config";
 import { ACEITA, apagarDoArmazenamento, carregarParaPost } from "@/lib/ficheiros";
 import { ESTADO_PUBLICACAO, FORMATO, REDE, haQuanto, jaPassou, paraCampoData, quando } from "@/lib/formato";
 import { NOME_DA_REDE, REDES, bloqueiam, legendaPara, mensagemAcima, redesAcima, temVersao, type LegendasRede } from "@/lib/limites";
 import { numero, pct } from "@/lib/resultados";
-import type { Eu, Formato, LinkAprovacao, NumerosPublicacao, Post as TPost, PostCliente, Publicacao, Rede } from "@/lib/tipos";
+import type { Eu, Formato, LinkAprovacao, MembroEquipa, NumerosPublicacao, Post as TPost, PostCliente, Publicacao, Rede } from "@/lib/tipos";
 import { Folha } from "@/components/Folha";
 import { Erro, ErroDeCarga, EstadoPill, Logo, useAccao, useCarga } from "@/components/comum";
 import { useHorariosBuffer } from "@/components/HorariosBuffer";
@@ -102,6 +102,7 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
   const [feita, setFeita] = useState<Publicacao | null>(null);
   const [apagar, setApagar] = useState(false);
   const [duplicar, setDuplicar] = useState(false);
+  const [pedirAlteracoes, setPedirAlteracoes] = useState(false);
   const [comoCliente, setComoCliente] = useState(false);
   // As versões por rede que a pessoa abriu (as que a legenda principal não cabe abrem sozinhas) e a do BOSS AI.
   const [abertas, setAbertas] = useState<Rede[]>([]);
@@ -244,9 +245,9 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
         <span className="min-w-0 truncate font-display text-[15px] font-bold">{post.marca?.nome}</span>
       </Link>
 
-      {post.alteracao && post.estado === "preparar" && (
+      {post.alteracao && (post.estado === "preparar" || post.estado === "ideia") && (
         <div className="rounded-xl bg-accent-soft px-4 py-3 text-accent-text" role="status">
-          <p className="text-sm font-bold">O cliente pediu uma alteração</p>
+          <p className="text-sm font-bold">{post.alteracao_de === "agencia" ? "Pedido de alterações da agência" : "O cliente pediu uma alteração"}</p>
           <p className="mt-1 text-[15px] whitespace-pre-wrap">{post.alteracao}</p>
         </div>
       )}
@@ -353,7 +354,8 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
             <PassoPublicar key={post.estado} post={post} gestor={gestor} pedeAprovacao={pedeAprovacao} comBuffer={comBuffer} horarios={buffer}
               ocupado={ocupado} aEnviar={aEnviar} automaticas={automaticas.length > 0} falhou={automaticas.some((y) => y.estado === "falhou")}
               semContas={c.redes.length > 0 && post.redes_ligadas.length === 0}
-              executar={executar} mover={mover} onAbrirLink={abrirLink} onComoCliente={() => setComoCliente(true)} onFeita={setFeita} />
+              executar={executar} mover={mover} onAbrirLink={abrirLink} onComoCliente={() => setComoCliente(true)} onFeita={setFeita}
+              onPedirAlteracoes={() => setPedirAlteracoes(true)} />
           )}
           {fechado && (
             <>
@@ -408,6 +410,17 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
         {feita && <MarcarFeita publicacao={feita} onFeito={(p) => { aplicar(p); setFeita(null); }} />}
       </Folha>
 
+      <Folha aberta={pedirAlteracoes} titulo="Pedir alterações" onFechar={() => setPedirAlteracoes(false)}>
+        {pedirAlteracoes && (
+          <PedirAlteracoes post={post} equipa={equipa ?? []} eu={eu} onFeito={(p) => {
+            aplicar(p);
+            ultimo.current = p;
+            setC((x) => ({ ...x, responsavel: p.responsavel?.id ?? "" }));
+            setPedirAlteracoes(false);
+          }} />
+        )}
+      </Folha>
+
       <DuplicarPost eu={eu} post={post} antes={guardar} aberta={duplicar} onFechar={() => setDuplicar(false)} onAbrir={onAbrir} />
 
       <Folha aberta={apagar} titulo="Apagar o post?" onFechar={() => setApagar(false)}>
@@ -432,14 +445,17 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
  * hora marcada; nada fica agendado no próprio Buffer, para o post nunca sair duas vezes.
  */
 function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupado, aEnviar, automaticas, falhou, semContas, executar, mover,
-  onAbrirLink, onComoCliente, onFeita }: {
+  onAbrirLink, onComoCliente, onFeita, onPedirAlteracoes }: {
   post: TPost; gestor: boolean; pedeAprovacao: boolean; comBuffer: boolean; horarios: Horarios & { recarregar: () => Promise<void> }; ocupado: boolean;
   aEnviar: boolean; automaticas: boolean; falhou: boolean; semContas: boolean;
   executar: (o: { data?: string | null; ate: TPost["estado"]; agora?: boolean; texto?: string }) => Promise<TPost | null | undefined>;
   mover: (estado: TPost["estado"], texto?: string) => Promise<TPost | null | undefined>;
-  onAbrirLink: () => void; onComoCliente: () => void; onFeita: (y: Publicacao) => void;
+  onAbrirLink: () => void; onComoCliente: () => void; onFeita: (y: Publicacao) => void; onPedirAlteracoes: () => void;
 }) {
   const [mais, setMais] = useState(false);
+  // Com um pedido de alterações por tratar, nada vai ao cliente nem sai sem alguém dizer que já está refeito.
+  const pendente = !!post.alteracao && post.estado === "preparar";
+  const [refeito, setRefeito] = useState(false);
   const [jaAprovou, setJaAprovou] = useState(false);
   const [como, setComo] = useState("");
   const [confirmar, setConfirmar] = useState(false);
@@ -583,8 +599,14 @@ function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupa
           {gestor ? <Link href="/gestao" className="font-semibold text-ink underline">Ligar as contas dele em Gestão</Link> : "Um gestor pode ligá-las em Gestão."}
         </p>
       )}
+      {pendente && !aEnviar && (
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line px-3.5 py-2 text-[15px]">
+          <input type="checkbox" className="h-5 w-5 shrink-0 accent-[var(--color-accent)]" checked={refeito} disabled={ocupa} onChange={(x) => setRefeito(x.target.checked)} />
+          Já fiz as alterações pedidas
+        </label>
+      )}
       <div role="status" aria-live="polite" className="space-y-2">
-        {principal}
+        <fieldset disabled={pendente && !refeito && estado === "preparar"} className="space-y-2">{principal}</fieldset>
         {mostraEscolha && passou && !aEnviar && <p className="hint">Essa hora já passou. Escolha outra.</p>}
         {faltaComo && <p className="hint">Escreva como foi que o cliente aprovou.</p>}
       </div>
@@ -599,6 +621,11 @@ function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupa
         </>
       )}
 
+      {(estado === "preparar" || aprovacao || pronto) && !aEnviar && !(pendente && post.alteracao_de === "agencia") && (
+        <button type="button" className="btn btn-ghost w-full" disabled={ocupa} onClick={onPedirAlteracoes}>
+          <MessageSquareWarning size={16} aria-hidden />Pedir alterações
+        </button>
+      )}
       {comMais && (
         <button type="button" className="btn btn-quiet w-full" aria-expanded={mais} aria-controls="p-mais" onClick={() => setMais(!mais)}>{mais ? "Menos opções" : "Mais opções"}</button>
       )}
@@ -617,6 +644,43 @@ function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupa
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * A agência pede alterações a um post: o que deve mudar e quem refaz. O post volta a «A preparar» e não sai (nem vai ao
+ * cliente) até alguém o dar por refeito. O pedido fica no histórico e o cliente não o vê.
+ */
+function PedirAlteracoes({ post, equipa, eu, onFeito }: { post: TPost; equipa: MembroEquipa[]; eu: Eu; onFeito: (p: TPost) => void }) {
+  const [texto, setTexto] = useState("");
+  const [quem, setQuem] = useState(post.responsavel?.id ?? "");
+  const { ocupado, erro, fazer } = useAccao();
+  const agendado = post.estado === "pronto" && post.publicacoes.some((y) => y.estado === "agendada" && y.modo === "auto");
+  return (
+    <form className="space-y-4" onSubmit={(e) => {
+      e.preventDefault();
+      void fazer(async () => onFeito(await api.postPedirAlteracao(post.id, texto.trim(), quem || null)));
+    }}>
+      <div>
+        <label className="field-label" htmlFor="pa-texto">O que deve mudar?</label>
+        <textarea id="pa-texto" className="field min-h-28" value={texto} maxLength={2000} autoFocus
+          placeholder="Por exemplo: trocar a imagem por uma com a factura em destaque e encurtar a legenda." onChange={(e) => setTexto(e.target.value)} />
+      </div>
+      <div>
+        <label className="field-label" htmlFor="pa-quem">Quem refaz</label>
+        <select id="pa-quem" className="field" value={quem} onChange={(e) => setQuem(e.target.value)}>
+          <option value="">Ninguém em especial</option>
+          {post.responsavel && !equipa.some((x) => x.user_id === post.responsavel!.id) && <option value={post.responsavel.id}>{post.responsavel.nome ?? "Outra pessoa"}</option>}
+          {equipa.filter((x) => x.activo && x.papel).map((x) => <option key={x.user_id} value={x.user_id}>{x.nome ?? x.email}{x.user_id === eu.user_id ? " (eu)" : ""}</option>)}
+        </select>
+        <p className="hint">O post aparece em «Para refazer». Para o assistente refazer, peça-lhe: «Refaz os posts para refazer».</p>
+      </div>
+      <p className="text-[15px] text-muted">
+        {agendado ? "O agendamento é cancelado: o post não sai até alguém o dar por refeito." : "O post volta a «A preparar» e não sai até alguém o dar por refeito."} O cliente não vê este pedido.
+      </p>
+      <Erro texto={erro} />
+      <button type="submit" className="btn btn-primary w-full" disabled={ocupado || texto.trim().length < 3}>{ocupado ? "Um momento…" : "Pedir alterações"}</button>
+    </form>
   );
 }
 

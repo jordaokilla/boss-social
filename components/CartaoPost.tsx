@@ -51,10 +51,10 @@ export function CartaoPost({ post, comEstado = false, comMarca = true, comRedes 
           </p>
         </div>
       </div>
-      {post.alteracao && post.estado === "preparar" && (
+      {post.alteracao && (post.estado === "preparar" || post.estado === "ideia") && (
         <p className="flex gap-2 border-t border-line bg-accent-soft px-3 py-2 text-xs font-medium text-accent-text">
           <MessageSquareWarning size={14} className="mt-0.5 shrink-0" aria-hidden />
-          <span className="line-clamp-2">O cliente pediu: {post.alteracao}</span>
+          <span className="line-clamp-2">{post.alteracao_de === "agencia" ? "Para refazer" : "O cliente pediu"}: {post.alteracao}</span>
         </p>
       )}
       {faltam.length > 0 && (

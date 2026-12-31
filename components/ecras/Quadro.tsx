@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, CheckCheck, ChevronLeft, ChevronRight, Hand, Hourglass, Lightbulb, Pencil, Plus, Search, Send, UserRound, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, Check, CheckCheck, ChevronLeft, ChevronRight, Hand, Hourglass, Lightbulb, Pencil, Plus, Search, Send, UserRound, MessageSquareWarning, X, type LucideIcon } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { COLUNAS, ESTADO, MESES, REDE, diaCurto, diaDe, doCampoData, hojeEmLuanda, paraCampoData, somaDias } from "@/lib/formato";
 import { jaSaiu, porPublicarAMao, saiuEm } from "@/lib/estadoRedes";
@@ -81,13 +81,15 @@ function Conteudo({ eu }: { eu: Eu }) {
   const { dados: marcas } = useCarga(() => api.marcas(), []);
   const [procura, setProcura] = useState("");
   const [meus, setMeus] = useState(false);
+  const [refazer, setRefazer] = useState(false);
   const filtro = useMemo(() => {
     const q = simples(procura.trim());
-    if (!q && !meus) return null;
+    if (!q && !meus && !refazer) return null;
     return (p: PostResumo) =>
       (!meus || p.responsavel?.id === eu.user_id) &&
+      (!refazer || (!!p.alteracao && (p.estado === "ideia" || p.estado === "preparar"))) &&
       (!q || simples(`${p.titulo} ${p.legenda ?? ""} ${p.marca?.nome ?? ""}`).includes(q));
-  }, [procura, meus, eu.user_id]);
+  }, [procura, meus, refazer, eu.user_id]);
 
   return (
     <div className="space-y-4">
@@ -111,6 +113,10 @@ function Conteudo({ eu }: { eu: Eu }) {
         <button type="button" aria-pressed={meus} onClick={() => setMeus(!meus)}
           className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold sm:min-h-9 ${meus ? "border-accent bg-accent-soft text-accent-text" : "border-line bg-surface text-muted hover:text-ink"}`}>
           <UserRound size={15} aria-hidden />Os meus posts
+        </button>
+        <button type="button" aria-pressed={refazer} onClick={() => setRefazer(!refazer)}
+          className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold sm:min-h-9 ${refazer ? "border-accent bg-accent-soft text-accent-text" : "border-line bg-surface text-muted hover:text-ink"}`}>
+          <MessageSquareWarning size={15} aria-hidden />Para refazer
         </button>
         <label className="relative w-full sm:ml-auto sm:w-64">
           <span className="sr-only">Procurar posts</span>
