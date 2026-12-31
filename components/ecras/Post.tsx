@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, CalendarCheck, ChevronLeft, CircleAlert, Copy, ExternalLink, Eye, ImagePlus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, CircleAlert, Copy, ExternalLink, Eye, ImagePlus, Sparkles, Trash2 } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { enderecoFicheiro } from "@/lib/config";
 import { ACEITA, apagarDoArmazenamento, carregarParaPost } from "@/lib/ficheiros";
@@ -12,8 +12,8 @@ import { numero, pct } from "@/lib/resultados";
 import type { Eu, Formato, LinkAprovacao, NumerosPublicacao, Post as TPost, PostCliente, Publicacao, Rede } from "@/lib/tipos";
 import { Folha } from "@/components/Folha";
 import { Erro, ErroDeCarga, EstadoPill, Logo, useAccao, useCarga } from "@/components/comum";
-import { DatasRapidas } from "@/components/DatasRapidas";
 import { useHorariosBuffer } from "@/components/HorariosBuffer";
+import { EscolherQuando, Marcado, rotuloDoBotao, useEscolha, type Horarios } from "@/components/Publicar";
 import { FalhaGuardar, SinalGuardar, useGuardarSozinho } from "@/components/GuardarSozinho";
 import { Cartao } from "@/components/ecras/Aprovar";
 import { Carregar, Moldura } from "@/components/Moldura";
@@ -113,17 +113,9 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
   const gestor = eu.papel === "gestor";
   const suspenso = eu.modulo !== "activo";
   const fechado = post.estado === "publicado";
-  // Os horários do Buffer entram nas opções da data; um post sem data vem com «Próximo espaço livre» (uma vez só:
-  // se a pessoa tirar a data depois, fica sem data).
-  const buffer = useHorariosBuffer(post.id, !fechado && post.redes_ligadas.length > 0);
-  const dataPorOmissao = useRef(false);
-  useEffect(() => {
-    // Num post pronto, pôr uma data fazia-o sair sozinho: aí a data é sempre escolha da pessoa.
-    if (dataPorOmissao.current || fechado || post.estado === "pronto" || !buffer.livre) return;
-    dataPorOmissao.current = true;
-    const livre = buffer.livre.valor;
-    setC((x) => (x.data ? x : { ...x, data: livre }));
-  }, [buffer.livre, fechado, post.estado]);
+  // Os horários do Buffer servem para escolher quando publicar (no passo de publicar, em baixo).
+  const comBuffer = !fechado && post.redes_ligadas.length > 0;
+  const buffer = useHorariosBuffer(post.id, comBuffer);
   // À espera do cliente ou já aprovado, o que o cliente viu não muda sem voltar a «A preparar».
   const trancado = post.estado === "aprovacao" || post.estado === "pronto" || fechado;
   const pedeAprovacao = post.marca_completa?.aprovacao ?? true;
@@ -157,7 +149,6 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
       ...(JSON.stringify(novo.legendas_rede) !== JSON.stringify(antes.legendas_rede) ? { legendas_rede: novo.legendas_rede } : {}),
       ...(novo.formato !== antes.formato ? { formato: novo.formato } : {}),
       ...(JSON.stringify(novo.redes) !== JSON.stringify(antes.redes) ? { redes: novo.redes } : {}),
-      ...(novo.data !== antes.data ? { data: doCampoData(novo.data) } : {}),
       ...(novo.notas !== antes.notas ? { notas: novo.notas } : {}),
       ...(novo.responsavel !== antes.responsavel ? { responsavel_id: novo.responsavel || null } : {}),
     });
@@ -196,6 +187,24 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
     });
   };
   const abrirLink = () => fazer(async () => setLink(await api.marcaLink(post.marca_id)));
+  /**
+   * O botão do passo de publicar, numa só acção: grava a hora escolhida (se mudou), leva o post ao estado pedido e,
+   * com «agora», manda-o já para as redes. A data só se grava aqui (nunca sozinha ao escrever).
+   */
+  const executar = async (o: { data?: string | null; ate: TPost["estado"]; agora?: boolean; texto?: string }) => {
+    if ((o.ate === "aprovacao" || o.ate === "pronto") && post.estado !== "pronto" && prendem.length > 0) return mover(o.ate);
+    return fazer(async () => {
+      let p = await guardar();
+      const igual = (o.data ? paraCampoData(o.data) : "") === paraCampoData(p.data);
+      if (o.data !== undefined && !igual) p = await api.postGuardar({ id: post.id, data: o.data });
+      if (p.estado === "ideia" && o.ate !== "ideia") p = await api.postMover(post.id, "preparar");
+      if (p.estado !== o.ate) p = await api.postMover(post.id, o.ate, o.texto);
+      if (o.agora) p = await api.publicarAgora(post.id);
+      ultimo.current = p;
+      aplicar(p);
+      return p;
+    });
+  };
 
   // Enquanto uma rede estiver a preparar o envio (um vídeo, por exemplo), pergunta-se de vez em quando.
   const aEnviar = post.publicacoes.some((y) => y.estado === "a_enviar" || y.estado === "a_confirmar");
@@ -291,26 +300,6 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="field-label" htmlFor="p-data">{fechado ? "Data marcada" : "Quando se publica"}</label>
-            <input id="p-data" type="datetime-local" className="field" value={c.data} disabled={fechado} onChange={(e) => setC({ ...c, data: e.target.value })} />
-            {!fechado && <DatasRapidas valor={c.data} antes={buffer.opcoes} onMudar={(data) => setC({ ...c, data })} />}
-            {!fechado && (
-              <p className="hint">
-                Hora de Luanda. Pode ficar sem data.
-                {buffer.comBuffer && " Os horários do Buffer só marcam a data: o BOSS envia sozinho a essa hora."}
-                {buffer.aviso && ` ${buffer.aviso}`}
-              </p>
-            )}
-            {!fechado && c.redes.length > 0 && post.redes_ligadas.length === 0 && (
-              <p className="hint">
-                Sem horários do Buffer: {post.marca_completa?.nome ? `o cliente ${post.marca_completa.nome}` : "este cliente"} ainda não tem contas ligadas.{" "}
-                {gestor
-                  ? <Link href="/gestao" className="font-semibold text-ink underline">Ligar as contas dele em Gestão</Link>
-                  : "Um gestor pode ligá-las em Gestão."}
-              </p>
-            )}
-          </div>
-          <div>
             <label className="field-label" htmlFor="p-formato">Formato</label>
             <select id="p-formato" className="field" value={c.formato} disabled={trancado} onChange={(e) => setC({ ...c, formato: e.target.value as Formato })}>
               {(Object.keys(FORMATO) as Formato[]).map((f) => <option key={f} value={f}>{FORMATO[f]}</option>)}
@@ -356,56 +345,11 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
       {/* O passo seguinte, conforme o estado */}
       {!suspenso && (
         <section className="card space-y-3 p-4 sm:p-5">
-          {post.estado === "ideia" && (
-            <>
-              <p className="text-[15px] text-muted">Ainda é só uma ideia. Quando for para avançar, passe a preparar.</p>
-              <button type="button" className="btn btn-primary w-full" disabled={ocupado} onClick={() => mover("preparar")}>Começar a preparar</button>
-            </>
-          )}
-          {post.estado === "preparar" && (pedeAprovacao ? (
-            <>
-              <p className="text-[15px] text-muted">Quando os ficheiros e a legenda estiverem prontos, envie ao cliente para aprovar.</p>
-              <button type="button" className="btn btn-primary w-full" disabled={ocupado}
-                onClick={async () => { if (await mover("aprovacao")) await abrirLink(); }}>
-                {ocupado ? "Um momento…" : "Enviar ao cliente para aprovar"}
-              </button>
-              <button type="button" className="btn btn-ghost w-full" onClick={() => setComoCliente(true)}><Eye size={16} aria-hidden />Ver como o cliente vê</button>
-              {gestor && <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={() => setPorOutroMeio(true)}>O cliente já aprovou por outro meio</button>}
-              <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={() => mover("ideia")}>Voltar a ideia</button>
-            </>
-          ) : (
-            <>
-              <p className="text-[15px] text-muted">Este cliente não pede aprovação: quando estiver tudo certo, marque como pronto.</p>
-              <button type="button" className="btn btn-primary w-full" disabled={ocupado} onClick={() => mover("pronto")}>Está pronto a publicar</button>
-              <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={() => mover("ideia")}>Voltar a ideia</button>
-            </>
-          ))}
-          {post.estado === "aprovacao" && (
-            <>
-              <p className="text-[15px]">À espera do cliente{post.pedido_em ? ` ${haQuanto(post.pedido_em)}` : ""}. Envie-lhe o link de aprovação.</p>
-              <button type="button" className="btn btn-primary w-full" disabled={ocupado} onClick={abrirLink}>Ver o link para enviar ao cliente</button>
-              <button type="button" className="btn btn-ghost w-full" onClick={() => setComoCliente(true)}><Eye size={16} aria-hidden />Ver como o cliente vê</button>
-              {gestor && <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={() => setPorOutroMeio(true)}>O cliente já aprovou por outro meio</button>}
-              <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={() => mover("preparar")}>Trazer de volta para mudar</button>
-            </>
-          )}
-          {post.estado === "pronto" && (
-            <>
-              <p className="text-[15px]">
-                {post.aprovado_por ? <>Aprovado por <strong>{post.aprovado_por}</strong>{post.aprovado_em ? `, ${quando(post.aprovado_em)}` : ""}.</> : "Pronto a publicar."}
-                {post.data ? (jaPassou(post.data) ? <> <strong className="text-danger">Em atraso:</strong> devia ter saído {quando(post.data)}.</> : ` Publica-se ${quando(post.data)}.`) : " Sem data marcada."}
-              </p>
-              <Publicacoes post={post} onFeita={setFeita} />
-              {automaticas.length > 0 && (
-                <PublicarNasRedes data={post.data} aEnviar={ocupado || aEnviar} falhou={automaticas.some((y) => y.estado === "falhou")}
-                  onPublicarAgora={() => fazer(async () => aplicar(await api.publicarAgora(post.id)))} />
-              )}
-              <PublicarAMao post={post} comPartilha={post.publicacoes.length === 0 || post.publicacoes.some((y) => y.modo === "manual" && y.estado !== "publicada")} />
-              <button type="button" className={`btn w-full ${automaticas.length > 0 ? "btn-ghost" : "btn-primary"}`} disabled={ocupado || aEnviar} onClick={() => mover("publicado")}>
-                {automaticas.length > 0 ? "Já publiquei tudo à mão" : post.publicacoes.length > 1 ? "Já publiquei em todas as redes" : "Já publiquei"}
-              </button>
-              <button type="button" className="btn btn-quiet w-full" disabled={ocupado || aEnviar} onClick={() => mover("preparar")}>Reabrir para mudar</button>
-            </>
+          {post.estado !== "publicado" && (
+            <PassoPublicar post={post} gestor={gestor} pedeAprovacao={pedeAprovacao} comBuffer={comBuffer} horarios={buffer}
+              ocupado={ocupado} aEnviar={aEnviar} automaticas={automaticas.length > 0} falhou={automaticas.some((y) => y.estado === "falhou")}
+              semContas={c.redes.length > 0 && post.redes_ligadas.length === 0}
+              executar={executar} mover={mover} onAbrirLink={abrirLink} onComoCliente={() => setComoCliente(true)} onFeita={setFeita} />
           )}
           {fechado && (
             <>
@@ -486,42 +430,146 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
 }
 
 /**
- * O que fazer com as redes que se publicam sozinhas. Com uma data por vir, o post já está marcado e sai sozinho a essa
- * hora: não há botão principal a dizer «agora», para não se confundir com o horário escolhido. «Publicar agora» fica
- * para quem quer mesmo sair já, e pede sempre confirmação, porque o que sai não se desfaz.
+ * O passo de publicar, num só sítio: escolhe-se quando (agora, próximo espaço livre, primeiro da fila ou outro dia e
+ * hora) e carrega-se num só botão. Escolher uma opção não grava nada: só o botão grava. Quem envia é sempre o BOSS, à
+ * hora marcada; nada fica agendado no próprio Buffer, para o post nunca sair duas vezes.
  */
-function PublicarNasRedes({ data, aEnviar, falhou, onPublicarAgora }: { data: string | null; aEnviar: boolean; falhou: boolean; onPublicarAgora: () => void }) {
-  const [confirmar, setConfirmar] = useState(false);
-  const marcado = !!data && !jaPassou(data) && !falhou;
-  if (aEnviar) return <button type="button" className="btn btn-primary w-full" disabled>A enviar para as redes…</button>;
-  if (confirmar) {
-    return (
-      <div className="rounded-xl bg-accent-soft p-3.5">
-        <p className="text-[15px] text-ink">
-          Publicar já nas redes ligadas{marcado ? `, em vez de ${quando(data)}` : ""}? Depois de sair, não se desfaz.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" className="btn btn-primary" onClick={() => { setConfirmar(false); onPublicarAgora(); }}>Sim, publicar agora</button>
-          <button type="button" className="btn btn-ghost" onClick={() => setConfirmar(false)}>Não</button>
-        </div>
-      </div>
-    );
-  }
-  if (marcado) {
-    return (
+function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupado, aEnviar, automaticas, falhou, semContas, executar, mover,
+  onAbrirLink, onComoCliente, onFeita }: {
+  post: TPost; gestor: boolean; pedeAprovacao: boolean; comBuffer: boolean; horarios: Horarios; ocupado: boolean; aEnviar: boolean;
+  automaticas: boolean; falhou: boolean; semContas: boolean;
+  executar: (o: { data?: string | null; ate: TPost["estado"]; agora?: boolean; texto?: string }) => Promise<TPost | null | undefined>;
+  mover: (estado: TPost["estado"], texto?: string) => Promise<TPost | null | undefined>;
+  onAbrirLink: () => void; onComoCliente: () => void; onFeita: (y: Publicacao) => void;
+}) {
+  const [mais, setMais] = useState(false);
+  const [jaAprovou, setJaAprovou] = useState(false);
+  const { estado } = post;
+  const pronto = estado === "pronto";
+  const aprovacao = estado === "aprovacao";
+  // O post precisa do cliente: a marca pede aprovação, ainda não está aprovado e o gestor não disse que já aprovou.
+  const doCliente = pedeAprovacao && !pronto && !jaAprovou;
+  const texto = pedeAprovacao && !pronto && jaAprovou ? "Aprovado pela agência (o cliente aprovou por outro meio)." : undefined;
+  // Com redes que se publicam sozinhas há «Agora» e os horários; só com redes à mão, a hora é só um lembrete.
+  const sozinho = post.redes_ligadas.length > 0;
+  const e = useEscolha(post.data, horarios);
+  const igualAoMarcado = !!post.data && !!e.instante && paraCampoData(e.instante) === paraCampoData(post.data);
+  const marcado = pronto && automaticas && !falhou && !!post.data && !jaPassou(post.data);
+  const passou = e.escolha !== "agora" && !!e.instante && jaPassou(e.instante);
+  const semHora = e.escolha !== "agora" && !e.instante;
+  const ocupa = ocupado || aEnviar;
+  // «Agora» antes de o cliente aprovar: sai logo que aprove (a hora fica a de agora).
+  const alvo = () => (e.escolha === "agora" ? new Date().toISOString() : e.instante);
+
+  let principal: React.ReactNode = null;
+  if (aEnviar) {
+    principal = <button type="button" className="btn btn-primary w-full" disabled>A enviar para as redes…</button>;
+  } else if (aprovacao && !jaAprovou) {
+    principal = (
       <>
-        <p className="flex items-start gap-2 rounded-xl border border-line p-3.5 text-[15px]">
-          <CalendarCheck size={18} className="mt-0.5 shrink-0 text-accent-text" aria-hidden />
-          <span>Marcado: sai sozinho <strong>{quando(data)}</strong> nas redes ligadas. Não precisa de fazer mais nada.</span>
-        </p>
-        <button type="button" className="btn btn-quiet w-full" onClick={() => setConfirmar(true)}>Publicar agora, sem esperar</button>
+        <button type="button" className="btn btn-primary w-full" disabled={ocupa} onClick={onAbrirLink}>Ver o link para enviar ao cliente</button>
+        {!igualAoMarcado && !passou && !semHora && (
+          <button type="button" className="btn btn-ghost w-full" disabled={ocupa} onClick={() => executar({ data: alvo(), ate: "aprovacao" })}>Guardar a nova hora</button>
+        )}
       </>
     );
+  } else if (doCliente) {
+    principal = (
+      <button type="button" className="btn btn-primary w-full" disabled={ocupa || passou || (sozinho && semHora)}
+        onClick={async () => { if (await executar({ data: sozinho || e.instante ? alvo() : undefined, ate: "aprovacao" })) onAbrirLink(); }}>
+        {ocupado ? "Um momento…" : "Enviar ao cliente para aprovar"}
+      </button>
+    );
+  } else if (sozinho) {
+    if (marcado && e.escolha !== "agora" && igualAoMarcado) principal = <Marcado data={post.data!} />;
+    else if (e.escolha === "agora") {
+      // Sem data: a base não o põe na fila das 5 em 5 min, e o envio é só este (nunca duas vezes).
+      principal = (
+        <button type="button" className="btn btn-primary w-full" disabled={ocupa}
+          onClick={() => executar({ data: pronto ? undefined : null, ate: "pronto", agora: true, texto })}>
+          {ocupado ? "A publicar…" : falhou ? "Tentar publicar outra vez" : "Publicar agora"}
+        </button>
+      );
+    } else {
+      principal = (
+        <button type="button" className="btn btn-primary w-full" disabled={ocupa || passou || semHora}
+          onClick={() => executar({ data: e.instante, ate: "pronto", texto })}>
+          {ocupado ? "Um momento…" : rotuloDoBotao(e.escolha, e.instante)}
+        </button>
+      );
+    }
+  } else if (!pronto) {
+    principal = (
+      <button type="button" className="btn btn-primary w-full" disabled={ocupa || passou}
+        onClick={() => executar({ data: e.instante ?? undefined, ate: "pronto", texto })}>
+        {ocupado ? "Um momento…" : "Está pronto: publicar à mão"}
+      </button>
+    );
   }
+
+  const comMais = pronto || ((estado === "preparar" || aprovacao) && pedeAprovacao) || estado === "preparar" || aprovacao;
   return (
-    <button type="button" className="btn btn-primary w-full" onClick={() => setConfirmar(true)}>
-      {falhou ? "Tentar publicar outra vez" : "Publicar agora nas redes ligadas"}
-    </button>
+    <>
+      {estado === "ideia" && <p className="text-[15px] text-muted">Ainda é só uma ideia. Quando o conteúdo estiver feito, escolha quando publicar.</p>}
+      {estado === "preparar" && post.alteracao === null && doCliente && (
+        <p className="text-[15px] text-muted">Escolha quando publicar e envie ao cliente. Depois de aprovado, sai sozinho a essa hora.</p>
+      )}
+      {aprovacao && !jaAprovou && <p className="text-[15px]">À espera do cliente{post.pedido_em ? ` ${haQuanto(post.pedido_em)}` : ""}. Depois de aprovado, sai sozinho à hora escolhida.</p>}
+      {pronto && (
+        <p className="text-[15px]">
+          {post.aprovado_por ? <>Aprovado por <strong>{post.aprovado_por}</strong>{post.aprovado_em ? `, ${quando(post.aprovado_em)}` : ""}.</> : "Pronto a publicar."}
+          {post.data && jaPassou(post.data) && !aEnviar && automaticas && !falhou ? <> <strong className="text-danger">Em atraso:</strong> devia ter saído {quando(post.data)}.</> : null}
+        </p>
+      )}
+      {pronto && <Publicacoes post={post} onFeita={onFeita} />}
+
+      {!aEnviar && (sozinho || !pronto) && (
+        <EscolherQuando escolha={e.escolha} onEscolha={e.setEscolha} outra={e.outra} onOutra={e.setOutra} horarios={horarios}
+          comBuffer={comBuffer} comAgora={sozinho} rotuloAgora={doCliente ? "Logo que o cliente aprovar" : "Agora"} desactivado={ocupa}
+          opcional={!sozinho} />
+      )}
+      {semContas && (
+        <p className="hint">
+          Sem horários do Buffer: {post.marca_completa?.nome ? `o cliente ${post.marca_completa.nome}` : "este cliente"} ainda não tem contas ligadas.{" "}
+          {gestor ? <Link href="/gestao" className="font-semibold text-ink underline">Ligar as contas dele em Gestão</Link> : "Um gestor pode ligá-las em Gestão."}
+        </p>
+      )}
+      {gestor && pedeAprovacao && !pronto && !aEnviar && (
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[15px]">
+          <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={jaAprovou} disabled={ocupa} onChange={(x) => setJaAprovou(x.target.checked)} />
+          O cliente já aprovou por outro meio (telefone, mensagem)
+        </label>
+      )}
+      {principal}
+      {pronto && !automaticas && !aEnviar && (
+        <>
+          <PublicarAMao post={post} comPartilha />
+          <button type="button" className="btn btn-primary w-full" disabled={ocupa} onClick={() => mover("publicado")}>
+            {post.publicacoes.length > 1 ? "Já publiquei em todas as redes" : "Já publiquei"}
+          </button>
+        </>
+      )}
+
+      {comMais && (
+        <button type="button" className="btn btn-quiet w-full" aria-expanded={mais} onClick={() => setMais(!mais)}>{mais ? "Menos opções" : "Mais opções"}</button>
+      )}
+      {comMais && mais && (
+        <div className="space-y-2">
+          {pronto && automaticas && (
+            <>
+              <PublicarAMao post={post} comPartilha={post.publicacoes.some((y) => y.modo === "manual" && y.estado !== "publicada")} />
+              <button type="button" className="btn btn-ghost w-full" disabled={ocupa} onClick={() => mover("publicado")}>Já publiquei tudo à mão</button>
+            </>
+          )}
+          {(estado === "preparar" || aprovacao) && pedeAprovacao && (
+            <button type="button" className="btn btn-ghost w-full" onClick={onComoCliente}><Eye size={16} aria-hidden />Ver como o cliente vê</button>
+          )}
+          {estado === "preparar" && <button type="button" className="btn btn-ghost w-full" disabled={ocupa} onClick={() => mover("ideia")}>Voltar a ideia</button>}
+          {aprovacao && <button type="button" className="btn btn-ghost w-full" disabled={ocupa} onClick={() => mover("preparar")}>Trazer de volta para mudar</button>}
+          {pronto && <button type="button" className="btn btn-ghost w-full" disabled={ocupa} onClick={() => mover("preparar")}>{marcado ? "Cancelar o agendamento e reabrir" : "Reabrir para mudar"}</button>}
+        </div>
+      )}
+    </>
   );
 }
 
