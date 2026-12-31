@@ -25,13 +25,18 @@ const simples = (t: string) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "")
  * Para onde um post pode ir a partir de cada estado, arrastando ou com o botão do cartão (o mesmo que a base deixa).
  * «À espera do cliente» só passa a pronto pelo cliente, ou por um gestor no ecrã do post (com a nota de como aprovou).
  */
-function podeIr(de: Estado, para: Estado, clienteAprova: boolean): boolean {
+function podeIr(de: Estado, para: Estado, clienteAprova: boolean, refazer = false): boolean {
+  // Com alterações pedidas pela agência por fazer, não vai ao cliente nem fica pronto: primeiro «Já fiz as alterações».
+  if (refazer && (para === "aprovacao" || para === "pronto")) return false;
   if (de === "ideia") return para === "preparar";
   if (de === "preparar") return para === "ideia" || para === (clienteAprova ? "aprovacao" : "pronto");
   if (de === "aprovacao") return para === "preparar";
   if (de === "pronto") return para === "preparar";
   return false;
 }
+
+/** Tem alterações pedidas pela agência por fazer. */
+const paraRefazer = (p: PostResumo) => !!p.alteracao && p.alteracao_de === "agencia";
 
 /** Uma frase curta presa ao fundo do ecrã, que desaparece sozinha. */
 function Aviso({ texto, perigo, accao, onFechar }: { texto: string; perigo: boolean; accao?: { rotulo: string; fazer: () => void }; onFechar: () => void }) {
@@ -201,6 +206,7 @@ function Colunas({ eu, marca, marcas, cliente, coluna, onColuna, filtro }: {
       </div>
     );
     const ir = p.estado === "ideia" ? { para: "preparar" as Estado, rotulo: "Começar a preparar", Icone: ArrowRight }
+      : p.estado === "preparar" && paraRefazer(p) ? null
       : p.estado === "preparar" ? (aprova(p) ? { para: "aprovacao" as Estado, rotulo: "Enviar ao cliente", Icone: Send } : { para: "pronto" as Estado, rotulo: "Marcar como pronto", Icone: Check })
       : null;
     if (!ir) return null;
@@ -250,7 +256,7 @@ function Colunas({ eu, marca, marcas, cliente, coluna, onColuna, filtro }: {
           <div className="lg:hidden">{lista(coluna)}</div>
           <div className="hidden gap-3 lg:grid lg:grid-cols-4">
             {COLUNAS.map((c) => {
-              const pode = !!arrasto && arrasto.estado !== c && podeIr(arrasto.estado, c, aprova(arrasto));
+              const pode = !!arrasto && arrasto.estado !== c && podeIr(arrasto.estado, c, aprova(arrasto), paraRefazer(arrasto));
               return (
                 <section key={c} aria-label={ESTADO[c]}
                   onDragOver={(e) => { if (!pode) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; setSobre(c); }}

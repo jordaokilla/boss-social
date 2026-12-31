@@ -17,7 +17,9 @@ const vazio = (p: PostResumo) => !p.legenda?.trim() && p.ficheiros === 0;
  * publicado à mão (sem canal ligado) só avisa e não conta.
  */
 const naoCabe = (p: PostResumo) => p.acima?.some((a) => !a.manual) ?? false;
-const seguem = (p: PostResumo) => !vazio(p) && !naoCabe(p);
+/** Alterações pedidas pela agência por fazer: a base recusa enviá-lo até alguém dizer que já está refeito. */
+const refazer = (p: PostResumo) => !!p.alteracao && p.alteracao_de === "agencia";
+const seguem = (p: PostResumo) => !vazio(p) && !naoCabe(p) && !refazer(p);
 /** «o X», «o X e o Threads», pela ordem das redes. */
 function redesDe(posts: PostResumo[]): string {
   const redes = REDES.filter((r: Rede) => posts.some((p) => p.acima?.some((a) => a.rede === r && !a.manual))).map((r) => `o ${NOME_DA_REDE[r]}`);
@@ -41,7 +43,7 @@ export function EnviarAoCliente({ marca, posts, onFeito }: { marca: { id: string
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-2xl border border-line bg-surface px-4 py-3">
           <p className="min-w-0 flex-1 basis-52 text-[15px]">
             <strong>{aPreparar.length === 1 ? "1 post a preparar." : `${aPreparar.length} posts a preparar.`}</strong>{" "}
-            <span className="text-muted">{prontos.length === 0 ? (aPreparar.some(naoCabe) ? "Falta a legenda, a imagem ou a versão curta de alguma rede para seguir para o cliente." : "Falta a legenda ou a imagem para seguir para o cliente.") : aPreparar.length === 1 ? "Quando estiver pronto, envie-o ao cliente." : "Envie os que estão prontos ao cliente, de uma vez."}</span>
+            <span className="text-muted">{prontos.length === 0 ? (aPreparar.some(refazer) ? "Há alterações pedidas por fazer: abra o post e confirme quando estiverem feitas." : aPreparar.some(naoCabe) ? "Falta a legenda, a imagem ou a versão curta de alguma rede para seguir para o cliente." : "Falta a legenda ou a imagem para seguir para o cliente.") : aPreparar.length === 1 ? "Quando estiver pronto, envie-o ao cliente." : "Envie os que estão prontos ao cliente, de uma vez."}</span>
           </p>
           {prontos.length > 0 && (
             <button type="button" className="btn btn-primary btn-sm w-full sm:w-auto" onClick={() => setAberta(true)}>

@@ -126,6 +126,8 @@ export const api = {
   /** A agência pede alterações: o post volta a «A preparar» com o pedido e não sai até ser refeito. */
   postPedirAlteracao: (id: string, texto: string, responsavel: string | null) =>
     rpc<Post>("post_pedir_alteracao", { p_post: id, p_texto: texto, p_responsavel: responsavel }),
+  /** «Já fiz as alterações»: apaga o pedido; só depois o post pode ir ao cliente ou ficar pronto. */
+  postRefeito: (id: string) => rpc<Post>("post_refeito", { p_post: id }),
   postMover: (id: string, estado: Estado, texto?: string | null) => rpc<Post>("post_mover", { p_post: id, p_estado: estado, p_texto: texto ?? null }),
   postNota: (id: string, texto: string) => rpc<Post>("post_nota", { p_post: id, p_texto: texto }),
   /** Envia ao cliente os posts «A preparar» de uma marca (todos, ou os escolhidos) e devolve o link para lhe enviar. */

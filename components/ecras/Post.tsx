@@ -351,11 +351,12 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
       {!suspenso && (
         <section className="card space-y-3 p-4 sm:p-5">
           {post.estado !== "publicado" && (
-            <PassoPublicar key={post.estado} post={post} gestor={gestor} pedeAprovacao={pedeAprovacao} comBuffer={comBuffer} horarios={buffer}
+            <PassoPublicar key={`${post.estado}|${post.alteracao_de ?? ""}|${post.alteracao ?? ""}`} post={post} gestor={gestor} pedeAprovacao={pedeAprovacao} comBuffer={comBuffer} horarios={buffer}
               ocupado={ocupado} aEnviar={aEnviar} automaticas={automaticas.length > 0} falhou={automaticas.some((y) => y.estado === "falhou")}
               semContas={c.redes.length > 0 && post.redes_ligadas.length === 0}
               executar={executar} mover={mover} onAbrirLink={abrirLink} onComoCliente={() => setComoCliente(true)} onFeita={setFeita}
-              onPedirAlteracoes={() => setPedirAlteracoes(true)} />
+              onPedirAlteracoes={() => setPedirAlteracoes(true)}
+              onRefeito={() => fazer(async () => { await guardar(); const p = await api.postRefeito(post.id); ultimo.current = p; aplicar(p); })} />
           )}
           {fechado && (
             <>
@@ -445,17 +446,17 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
  * hora marcada; nada fica agendado no próprio Buffer, para o post nunca sair duas vezes.
  */
 function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupado, aEnviar, automaticas, falhou, semContas, executar, mover,
-  onAbrirLink, onComoCliente, onFeita, onPedirAlteracoes }: {
+  onAbrirLink, onComoCliente, onFeita, onPedirAlteracoes, onRefeito }: {
   post: TPost; gestor: boolean; pedeAprovacao: boolean; comBuffer: boolean; horarios: Horarios & { recarregar: () => Promise<void> }; ocupado: boolean;
   aEnviar: boolean; automaticas: boolean; falhou: boolean; semContas: boolean;
   executar: (o: { data?: string | null; ate: TPost["estado"]; agora?: boolean; texto?: string }) => Promise<TPost | null | undefined>;
   mover: (estado: TPost["estado"], texto?: string) => Promise<TPost | null | undefined>;
-  onAbrirLink: () => void; onComoCliente: () => void; onFeita: (y: Publicacao) => void; onPedirAlteracoes: () => void;
+  onAbrirLink: () => void; onComoCliente: () => void; onFeita: (y: Publicacao) => void; onPedirAlteracoes: () => void; onRefeito: () => void;
 }) {
   const [mais, setMais] = useState(false);
-  // Com um pedido de alterações por tratar, nada vai ao cliente nem sai sem alguém dizer que já está refeito.
-  const pendente = !!post.alteracao && post.estado === "preparar";
-  const [refeito, setRefeito] = useState(false);
+  // Com um pedido de alterações da agência por tratar, nada vai ao cliente nem sai (a base recusa) até alguém
+  // carregar em «Já fiz as alterações».
+  const pendente = !!post.alteracao && post.alteracao_de === "agencia" && (post.estado === "preparar" || post.estado === "ideia");
   const [jaAprovou, setJaAprovou] = useState(false);
   const [como, setComo] = useState("");
   const [confirmar, setConfirmar] = useState(false);
@@ -599,14 +600,14 @@ function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupa
           {gestor ? <Link href="/gestao" className="font-semibold text-ink underline">Ligar as contas dele em Gestão</Link> : "Um gestor pode ligá-las em Gestão."}
         </p>
       )}
-      {pendente && !aEnviar && (
-        <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line px-3.5 py-2 text-[15px]">
-          <input type="checkbox" className="h-5 w-5 shrink-0 accent-[var(--color-accent)]" checked={refeito} disabled={ocupa} onChange={(x) => setRefeito(x.target.checked)} />
-          Já fiz as alterações pedidas
-        </label>
+      {pendente && !aEnviar && estado === "preparar" && (
+        <div className="rounded-xl border border-accent bg-accent-soft p-3.5">
+          <p className="text-[15px]">Há alterações pedidas por fazer. Quando estiverem feitas, confirme aqui para poder publicar.</p>
+          <button type="button" className="btn btn-ghost mt-2.5 w-full bg-surface" disabled={ocupa} onClick={onRefeito}>Já fiz as alterações</button>
+        </div>
       )}
       <div role="status" aria-live="polite" className="space-y-2">
-        <fieldset disabled={pendente && !refeito && estado === "preparar"} className="space-y-2">{principal}</fieldset>
+        <fieldset disabled={pendente && estado === "preparar"} className="space-y-2">{principal}</fieldset>
         {mostraEscolha && passou && !aEnviar && <p className="hint">Essa hora já passou. Escolha outra.</p>}
         {faltaComo && <p className="hint">Escreva como foi que o cliente aprovou.</p>}
       </div>
