@@ -1,6 +1,7 @@
 "use client";
 import { api } from "@/lib/api";
 import { NOME_DA_REDE } from "@/lib/limites";
+import { useEffect, useState } from "react";
 import type { HorariosBuffer as THorarios, Rede } from "@/lib/tipos";
 import { useCarga } from "@/components/comum";
 
@@ -10,7 +11,7 @@ import { useCarga } from "@/components/comum";
  * Só servem para escolher a hora: quem envia continua a ser o BOSS, à hora marcada. `activo` falso não pede nada.
  */
 export function useHorariosBuffer(post: string, activo: boolean) {
-  const { dados, erro } = useCarga<THorarios | null>(() => (activo ? api.horariosBuffer(post) : Promise.resolve(null)), [post, activo]);
+  const { dados, erro, recarregar } = useCarga<THorarios | null>(() => (activo ? api.horariosBuffer(post) : Promise.resolve(null)), [post, activo]);
   const rede = (r: string) => NOME_DA_REDE[r as Rede] ?? r;
   const pausados = dados?.canais.filter((c) => c.pausado).map((c) => rede(c.rede)) ?? [];
   let aviso: string | null = null;
@@ -20,7 +21,20 @@ export function useHorariosBuffer(post: string, activo: boolean) {
   else if (dados && !dados.livre && !dados.proximo) {
     aviso = pausados.length === dados.canais.length ? "A fila do Buffer está em pausa." : "Sem horários no Buffer nos próximos 14 dias.";
   } else if (pausados.length > 0) aviso = `Em pausa no Buffer: ${pausados.join(", ")}.`;
+  // Com a página aberta, um horário pode passar: de minuto a minuto o ecrã revê-se e, se um horário estiver a menos
+  // de 2 minutos, pede os horários outra vez (assim nunca se agenda para uma hora que já passou).
+  const [, setTique] = useState(0);
+  useEffect(() => {
+    if (!activo) return;
+    const t = setInterval(() => {
+      setTique((n) => n + 1);
+      const perto = [dados?.livre?.quando, dados?.proximo?.quando].some((q) => q && new Date(q).getTime() < Date.now() + 2 * 60_000);
+      if (perto) void recarregar();
+    }, 60_000);
+    return () => clearInterval(t);
+  }, [activo, dados, recarregar]);
   return {
+    recarregar,
     livre: dados?.livre?.quando ?? null,
     fila: dados?.proximo?.quando ?? null,
     carregando: activo && !dados && !erro,
