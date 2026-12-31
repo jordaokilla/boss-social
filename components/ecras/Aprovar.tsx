@@ -193,7 +193,7 @@ export function Cartao({ post, numero = null, total = 0, podeDecidir = false, oc
           {numero ? `Post ${numero} de ${total} · ` : ""}{FORMATO[post.formato]}
           <span className="font-normal text-muted"> · {post.redes.map((r) => REDE[r]).join(", ") || "Sem redes"}</span>
         </p>
-        {post.estado !== "publicado" && <p className="text-sm text-muted">{post.data ? `${jaPassou(post.data) ? "Marcado para" : "Sai"} ${quando(post.data)}` : "Sem data marcada"}</p>}
+        {post.estado !== "publicado" && <p className="text-sm text-muted">{post.data ? (jaPassou(post.data) ? (post.estado === "aprovacao" ? "Sai logo que aprovar" : `Marcado para ${quando(post.data)}`) : `Sai ${quando(post.data)}`) : "Sem data marcada"}</p>}
       </div>
 
       <Ficheiros post={post} />
