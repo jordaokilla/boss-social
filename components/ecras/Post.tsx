@@ -447,6 +447,9 @@ function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupa
   const { estado } = post;
   const pronto = estado === "pronto";
   const aprovacao = estado === "aprovacao";
+  // À espera do cliente só conta se a marca ainda pede aprovação: se a agência a desligou depois de enviar, o post
+  // publica-se ou agenda-se como os outros (nada sai sozinho por isso: só pelo botão).
+  const esperaCliente = aprovacao && pedeAprovacao;
   // O post precisa do cliente: a marca pede aprovação, ainda não está aprovado e o gestor não disse que já aprovou.
   const doCliente = pedeAprovacao && !pronto && !jaAprovou;
   const texto = pedeAprovacao && !pronto && jaAprovou ? `Aprovado pela agência (o cliente aprovou por outro meio): ${como.trim()}` : undefined;
@@ -474,7 +477,7 @@ function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupa
     principal = <button type="button" className="btn btn-primary w-full" disabled>A enviar para as redes…</button>;
   } else if (estado === "ideia") {
     principal = <button type="button" className="btn btn-primary w-full" disabled={ocupa} onClick={() => mover("preparar")}>Começar a preparar</button>;
-  } else if (aprovacao && !jaAprovou) {
+  } else if (esperaCliente && !jaAprovou) {
     principal = (
       <>
         <button type="button" className="btn btn-primary w-full" disabled={ocupa} onClick={onAbrirLink}>Ver o link para enviar ao cliente</button>
@@ -544,7 +547,8 @@ function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupa
       {estado === "preparar" && post.alteracao === null && doCliente && (
         <p className="text-[15px] text-muted">Escolha quando publicar e envie ao cliente. Depois de aprovado, sai sozinho a essa hora.</p>
       )}
-      {aprovacao && !jaAprovou && <p className="text-[15px]">À espera do cliente{post.pedido_em ? ` ${haQuanto(post.pedido_em)}` : ""}. Depois de aprovado, sai sozinho à hora escolhida.</p>}
+      {aprovacao && !pedeAprovacao && <p className="text-[15px] text-muted">Este cliente já não pede aprovação. Escolha quando publicar.</p>}
+      {esperaCliente && !jaAprovou && <p className="text-[15px]">À espera do cliente{post.pedido_em ? ` ${haQuanto(post.pedido_em)}` : ""}. Depois de aprovado, sai sozinho à hora escolhida.</p>}
       {pronto && (
         <p className="text-[15px]">
           {post.aprovado_por ? <>Aprovado por <strong>{post.aprovado_por}</strong>{post.aprovado_em ? `, ${quando(post.aprovado_em)}` : ""}.</> : "Pronto a publicar."}
