@@ -17,7 +17,9 @@ const vazio = (p: PostResumo) => !p.legenda?.trim() && p.ficheiros === 0;
  * publicado à mão (sem canal ligado) só avisa e não conta.
  */
 const naoCabe = (p: PostResumo) => p.acima?.some((a) => !a.manual) ?? false;
-const seguem = (p: PostResumo) => !vazio(p) && !naoCabe(p);
+/** Alterações pedidas pela agência por fazer: a base recusa enviá-lo até alguém dizer que já está refeito. */
+const refazer = (p: PostResumo) => !!p.alteracao && p.alteracao_de === "agencia";
+const seguem = (p: PostResumo) => !vazio(p) && !naoCabe(p) && !refazer(p);
 /** «o X», «o X e o Threads», pela ordem das redes. */
 function redesDe(posts: PostResumo[]): string {
   const redes = REDES.filter((r: Rede) => posts.some((p) => p.acima?.some((a) => a.rede === r && !a.manual))).map((r) => `o ${NOME_DA_REDE[r]}`);
@@ -41,7 +43,7 @@ export function EnviarAoCliente({ marca, posts, onFeito }: { marca: { id: string
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-2xl border border-line bg-surface px-4 py-3">
           <p className="min-w-0 flex-1 basis-52 text-[15px]">
             <strong>{aPreparar.length === 1 ? "1 post a preparar." : `${aPreparar.length} posts a preparar.`}</strong>{" "}
-            <span className="text-muted">{prontos.length === 0 ? (aPreparar.some(naoCabe) ? "Falta a legenda, a imagem ou a versão curta de alguma rede para seguir para o cliente." : "Falta a legenda ou a imagem para seguir para o cliente.") : aPreparar.length === 1 ? "Quando estiver pronto, envie-o ao cliente." : "Envie os que estão prontos ao cliente, de uma vez."}</span>
+            <span className="text-muted">{prontos.length === 0 ? (aPreparar.some(refazer) ? "Há alterações pedidas por fazer: abra o post e confirme quando estiverem feitas." : aPreparar.some(naoCabe) ? "Falta a legenda, a imagem ou a versão curta de alguma rede para seguir para o cliente." : "Falta a legenda ou a imagem para seguir para o cliente.") : aPreparar.length === 1 ? "Quando estiver pronto, envie-o ao cliente." : "Envie os que estão prontos ao cliente, de uma vez."}</span>
           </p>
           {prontos.length > 0 && (
             <button type="button" className="btn btn-primary btn-sm w-full sm:w-auto" onClick={() => setAberta(true)}>
@@ -112,21 +114,25 @@ function Passos({ marca, posts, onEnviado }: { marca: { id: string; nome: string
         {lista.map((p) => {
           const semNada = vazio(p);
           const curto = !semNada && naoCabe(p);
+          const porRefazer = !semNada && !curto && refazer(p);
+          const fora = semNada || curto || porRefazer;
           return (
             <li key={p.id} className="flex items-center gap-2 pr-3.5">
-              <label className={`flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pl-3.5 ${semNada || curto ? "" : "cursor-pointer"}`}>
-                <input type="checkbox" className={`h-5 w-5 shrink-0 ${semNada || curto ? "opacity-60" : ""}`} checked={escolhidos.includes(p.id)} disabled={semNada || curto || ocupado} onChange={() => troca(p.id)} />
+              <label className={`flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pl-3.5 ${fora ? "" : "cursor-pointer"}`}>
+                <input type="checkbox" className={`h-5 w-5 shrink-0 ${fora ? "opacity-60" : ""}`} checked={escolhidos.includes(p.id)} disabled={fora || ocupado} onChange={() => troca(p.id)} />
                 {p.capa
-                  ? <Miniatura capa={p.capa} className={`h-11 w-11 shrink-0 rounded-lg ${semNada || curto ? "opacity-60" : ""}`} />
+                  ? <Miniatura capa={p.capa} className={`h-11 w-11 shrink-0 rounded-lg ${fora ? "opacity-60" : ""}`} />
                   : <span aria-hidden className="h-11 w-11 shrink-0 rounded-lg bg-divider" />}
                 <span className="min-w-0 flex-1">
-                  <span className={`line-clamp-2 text-[15px] leading-snug font-semibold ${semNada || curto ? "text-muted" : ""}`}>{p.titulo}</span>
-                  {curto
+                  <span className={`line-clamp-2 text-[15px] leading-snug font-semibold ${fora ? "text-muted" : ""}`}>{p.titulo}</span>
+                  {porRefazer
+                    ? <span className="block text-xs font-semibold text-accent-text">Alterações pedidas por fazer</span>
+                    : curto
                     ? <span className="block text-xs font-semibold text-danger">Falta a versão para {redesDe([p])}</span>
                     : <span className="block text-xs text-muted">{semNada ? "Vazio: falta a legenda ou a imagem" : quando(p.data)}</span>}
                 </span>
               </label>
-              {curto && <Link href={`/post?p=${p.id}`} className="btn btn-ghost btn-sm shrink-0">Abrir</Link>}
+              {(curto || porRefazer) && <Link href={`/post?p=${p.id}`} className="btn btn-ghost btn-sm shrink-0">Abrir</Link>}
             </li>
           );
         })}
