@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, CheckCheck, ChevronLeft, ChevronRight, Hand, Hourglass, Lightbulb, Pencil, Plus, Search, Send, UserRound, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, Check, CheckCheck, ChevronLeft, ChevronRight, Hand, Hourglass, Lightbulb, Pencil, Plus, Search, Send, UserRound, MessageSquareWarning, X, type LucideIcon } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { COLUNAS, ESTADO, MESES, REDE, diaCurto, diaDe, doCampoData, hojeEmLuanda, paraCampoData, somaDias } from "@/lib/formato";
 import { jaSaiu, porPublicarAMao, saiuEm } from "@/lib/estadoRedes";
@@ -25,13 +25,18 @@ const simples = (t: string) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "")
  * Para onde um post pode ir a partir de cada estado, arrastando ou com o botão do cartão (o mesmo que a base deixa).
  * «À espera do cliente» só passa a pronto pelo cliente, ou por um gestor no ecrã do post (com a nota de como aprovou).
  */
-function podeIr(de: Estado, para: Estado, clienteAprova: boolean): boolean {
+function podeIr(de: Estado, para: Estado, clienteAprova: boolean, refazer = false): boolean {
+  // Com alterações pedidas pela agência por fazer, não vai ao cliente nem fica pronto: primeiro «Já fiz as alterações».
+  if (refazer && (para === "aprovacao" || para === "pronto")) return false;
   if (de === "ideia") return para === "preparar";
   if (de === "preparar") return para === "ideia" || para === (clienteAprova ? "aprovacao" : "pronto");
   if (de === "aprovacao") return para === "preparar";
   if (de === "pronto") return para === "preparar";
   return false;
 }
+
+/** Tem alterações pedidas pela agência por fazer. */
+const paraRefazer = (p: PostResumo) => !!p.alteracao && p.alteracao_de === "agencia";
 
 /** Uma frase curta presa ao fundo do ecrã, que desaparece sozinha. */
 function Aviso({ texto, perigo, accao, onFechar }: { texto: string; perigo: boolean; accao?: { rotulo: string; fazer: () => void }; onFechar: () => void }) {
@@ -81,13 +86,15 @@ function Conteudo({ eu }: { eu: Eu }) {
   const { dados: marcas } = useCarga(() => api.marcas(), []);
   const [procura, setProcura] = useState("");
   const [meus, setMeus] = useState(false);
+  const [refazer, setRefazer] = useState(false);
   const filtro = useMemo(() => {
     const q = simples(procura.trim());
-    if (!q && !meus) return null;
+    if (!q && !meus && !refazer) return null;
     return (p: PostResumo) =>
       (!meus || p.responsavel?.id === eu.user_id) &&
+      (!refazer || (!!p.alteracao && (p.estado === "ideia" || p.estado === "preparar"))) &&
       (!q || simples(`${p.titulo} ${p.legenda ?? ""} ${p.marca?.nome ?? ""}`).includes(q));
-  }, [procura, meus, eu.user_id]);
+  }, [procura, meus, refazer, eu.user_id]);
 
   return (
     <div className="space-y-4">
@@ -111,6 +118,10 @@ function Conteudo({ eu }: { eu: Eu }) {
         <button type="button" aria-pressed={meus} onClick={() => setMeus(!meus)}
           className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold sm:min-h-9 ${meus ? "border-accent bg-accent-soft text-accent-text" : "border-line bg-surface text-muted hover:text-ink"}`}>
           <UserRound size={15} aria-hidden />Os meus posts
+        </button>
+        <button type="button" aria-pressed={refazer} onClick={() => setRefazer(!refazer)}
+          className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold sm:min-h-9 ${refazer ? "border-accent bg-accent-soft text-accent-text" : "border-line bg-surface text-muted hover:text-ink"}`}>
+          <MessageSquareWarning size={15} aria-hidden />Para refazer
         </button>
         <label className="relative w-full sm:ml-auto sm:w-64">
           <span className="sr-only">Procurar posts</span>
@@ -195,6 +206,7 @@ function Colunas({ eu, marca, marcas, cliente, coluna, onColuna, filtro }: {
       </div>
     );
     const ir = p.estado === "ideia" ? { para: "preparar" as Estado, rotulo: "Começar a preparar", Icone: ArrowRight }
+      : p.estado === "preparar" && paraRefazer(p) ? null
       : p.estado === "preparar" ? (aprova(p) ? { para: "aprovacao" as Estado, rotulo: "Enviar ao cliente", Icone: Send } : { para: "pronto" as Estado, rotulo: "Marcar como pronto", Icone: Check })
       : null;
     if (!ir) return null;
@@ -244,7 +256,7 @@ function Colunas({ eu, marca, marcas, cliente, coluna, onColuna, filtro }: {
           <div className="lg:hidden">{lista(coluna)}</div>
           <div className="hidden gap-3 lg:grid lg:grid-cols-4">
             {COLUNAS.map((c) => {
-              const pode = !!arrasto && arrasto.estado !== c && podeIr(arrasto.estado, c, aprova(arrasto));
+              const pode = !!arrasto && arrasto.estado !== c && podeIr(arrasto.estado, c, aprova(arrasto), paraRefazer(arrasto));
               return (
                 <section key={c} aria-label={ESTADO[c]}
                   onDragOver={(e) => { if (!pode) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; setSobre(c); }}

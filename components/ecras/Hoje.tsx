@@ -115,11 +115,14 @@ function Conteudo({ eu }: { eu: Eu }) {
         </Seccao>
       )}
 
-      {dados.alteracoes.length > 0 && (
-        <Seccao titulo="O cliente pediu alterações">
-          <div className="grid gap-2.5 sm:grid-cols-2">{dados.alteracoes.map((p) => <CartaoPost key={p.id} post={p} />)}</div>
-        </Seccao>
-      )}
+      {/* Os pedidos da agência («Pedir alterações») e os do cliente vêm na mesma lista; cada um no seu título. */}
+      {[{ titulo: "Para refazer", posts: dados.alteracoes.filter((p) => p.alteracao_de === "agencia") },
+        { titulo: "O cliente pediu alterações", posts: dados.alteracoes.filter((p) => p.alteracao_de !== "agencia") }]
+        .filter((g) => g.posts.length > 0).map((g) => (
+          <Seccao key={g.titulo} titulo={g.titulo}>
+            <div className="grid gap-2.5 sm:grid-cols-2">{g.posts.map((p) => <CartaoPost key={p.id} post={p} />)}</div>
+          </Seccao>
+        ))}
 
       {dados.a_espera.length > 0 && (
         <Seccao titulo="À espera do cliente há mais de dois dias" texto="Vale a pena lembrá-lo: o botão abre o seu WhatsApp ou o seu e-mail com a mensagem já escrita.">
