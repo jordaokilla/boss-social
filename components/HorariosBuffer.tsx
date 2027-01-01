@@ -2,13 +2,15 @@
 import { api } from "@/lib/api";
 import { NOME_DA_REDE } from "@/lib/limites";
 import { useEffect, useState } from "react";
-import type { HorariosBuffer as THorarios, Rede } from "@/lib/tipos";
+import type { Empurrado, HorariosBuffer as THorarios, Rede } from "@/lib/tipos";
 import { useCarga } from "@/components/comum";
+
+const NINGUEM: Empurrado[] = [];
 
 /**
  * Os horários do Buffer dos canais do post: «Próximo espaço livre» (o primeiro horário sem nada na fila, como o
- * «Adicionar à fila» do Buffer) e «Primeiro da fila» (o primeiro horário que vem, como o «Partilhar a seguir»).
- * Só servem para escolher a hora: quem envia continua a ser o BOSS, à hora marcada. `activo` falso não pede nada.
+ * «Adicionar à fila» do Buffer) e «Primeiro da fila» (à frente dos outros posts do cliente, que passam cada um
+ * para a hora do seguinte: `empurra`). Só servem para escolher a hora: quem envia continua a ser o BOSS, à hora marcada. `activo` falso não pede nada.
  */
 export function useHorariosBuffer(post: string, activo: boolean) {
   const { dados, erro, recarregar } = useCarga<THorarios | null>(() => (activo ? api.horariosBuffer(post) : Promise.resolve(null)), [post, activo]);
@@ -37,6 +39,7 @@ export function useHorariosBuffer(post: string, activo: boolean) {
     recarregar,
     livre: dados?.livre?.quando ?? null,
     fila: dados?.proximo?.quando ?? null,
+    empurra: dados?.empurra ?? NINGUEM,
     carregando: activo && !dados && !erro,
     aviso,
   };

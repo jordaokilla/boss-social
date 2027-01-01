@@ -335,9 +335,13 @@ export interface RelatorioMes {
 
 /** O horário do Buffer para a data do post (acção «horarios» da função `social-publicar`). */
 export interface PropostaHorario { quando: string; rede: string; nome: string }
+/** Outro post do cliente que passa para a hora do seguinte. */
+export interface Empurrado { id: string; titulo: string; de: string; para: string }
 export interface HorariosBuffer {
   canais: { rede: string; nome: string; pausado: boolean; fila: number }[];
   proximo: PropostaHorario | null;
   livre: PropostaHorario | null;
+  /** Os posts que mudam de hora se este ficar em primeiro (grava-os `social.fila_primeiro`). */
+  empurra?: Empurrado[];
   erro?: string;
 }

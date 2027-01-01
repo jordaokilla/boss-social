@@ -4,7 +4,7 @@ import { SUPABASE_KEY, SUPABASE_URL } from "./config";
 import type {
   RelatorioMes,
   Aprovacao, ClienteBoss, Estado, Eu, Formato, Ligacao, LinkAprovacao, LoteEnviado, Marca, MembroEquipa, Novidade, Painel, Papel,
-  HorariosBuffer, Post, PostResumo, Rede, Resultados,
+  Empurrado, HorariosBuffer, Post, PostResumo, Rede, Resultados,
 } from "./tipos";
 
 /** Mensagem para a pessoa: a da base (já em português) ou uma genérica quando a falha é de rede. */
@@ -142,6 +142,10 @@ export const api = {
   /** Pergunta pelos envios que as redes ainda estão a preparar. */
   horariosBuffer: (post: string) => funcao<HorariosBuffer>("social-publicar", { accao: "horarios", post }),
   confirmarEnvios: async (post: string) => (await funcao<{ post: Post }>("social-publicar", { accao: "confirmar", post })).post,
+
+  /** «Primeiro da fila»: dá a hora ao post e muda a dos que ele empurra, tudo de uma vez (ou nada, se a fila mudou). */
+  filaPrimeiro: (post: string, quando: string, empurra: Empurrado[]) =>
+    rpc<Post>("fila_primeiro", { p_post: post, p_quando: quando, p_mudancas: empurra.map(({ id, de, para }) => ({ id, de, para })) }),
 
   // --- contas ligadas
   ligacoes: () => rpc<Ligacao[]>("ligacoes"),

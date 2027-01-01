@@ -189,7 +189,7 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
    * O botão do passo de publicar, numa só acção: grava a hora escolhida (se mudou), leva o post ao estado pedido e,
    * com «agora», manda-o já para as redes. A data só se grava aqui (nunca sozinha ao escrever).
    */
-  const executar = async (o: { data?: string | null; ate: TPost["estado"]; agora?: boolean; texto?: string }) => {
+  const executar = async (o: { data?: string | null; fila?: boolean; ate: TPost["estado"]; agora?: boolean; texto?: string }) => {
     if ((o.ate === "aprovacao" || o.ate === "pronto") && post.estado !== "pronto" && prendem.length > 0) return mover(o.ate);
     return fazer(async () => {
       let p = await guardar();
@@ -198,13 +198,16 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
         if (o.data && !o.agora && jaPassou(o.data)) throw new Error("Essa hora já passou. Escolha outra.");
         const igual = (o.data ? paraCampoData(o.data) : "") === paraCampoData(p.data);
         // Num post pronto grava-se sempre: a base refaz as publicações (uma que falhou volta a ficar agendada).
-        if (o.data !== undefined && (!igual || (p.estado === "pronto" && o.ate === "pronto"))) { p = await api.postGuardar({ id: post.id, data: o.data }); mudou = true; }
+        if (o.fila && o.data) { p = await api.filaPrimeiro(post.id, o.data, buffer.empurra); mudou = true; }
+        else if (o.data !== undefined && (!igual || (p.estado === "pronto" && o.ate === "pronto"))) { p = await api.postGuardar({ id: post.id, data: o.data }); mudou = true; }
         if (p.estado === "ideia" && o.ate !== "ideia") { p = await api.postMover(post.id, "preparar"); mudou = true; }
         if (p.estado !== o.ate) { p = await api.postMover(post.id, o.ate, o.texto); mudou = true; }
         if (o.agora) { p = await api.publicarAgora(post.id); mudou = true; }
       } finally {
         // Mesmo que um passo falhe a meio, o ecrã fica com o que a base já tem.
         if (mudou) { ultimo.current = p; aplicar(p); }
+        // A fila mudou (ou já não era a que se via): as horas propostas lêem-se outra vez.
+        if (o.fila) void buffer.recarregar();
       }
       return p;
     });
@@ -351,7 +354,7 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
         <section className="card space-y-3 p-4 sm:p-5">
           {post.estado !== "publicado" && (
             <PassoPublicar key={post.estado} post={post} gestor={gestor} pedeAprovacao={pedeAprovacao} comBuffer={comBuffer} horarios={buffer}
-              ocupado={ocupado} aEnviar={aEnviar} automaticas={automaticas.length > 0} falhou={automaticas.some((y) => y.estado === "falhou")}
+              ocupado={ocupado} erro={erro} aEnviar={aEnviar} automaticas={automaticas.length > 0} falhou={automaticas.some((y) => y.estado === "falhou")}
               semContas={c.redes.length > 0 && post.redes_ligadas.length === 0}
               executar={executar} mover={mover} onAbrirLink={abrirLink} onComoCliente={() => setComoCliente(true)} onFeita={setFeita} />
           )}
@@ -431,11 +434,11 @@ function Editor({ eu, post, setPost, onAbrir }: { eu: Eu; post: TPost; setPost: 
  * hora) e carrega-se num só botão. Escolher uma opção não grava nada: só o botão grava. Quem envia é sempre o BOSS, à
  * hora marcada; nada fica agendado no próprio Buffer, para o post nunca sair duas vezes.
  */
-function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupado, aEnviar, automaticas, falhou, semContas, executar, mover,
+function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupado, erro, aEnviar, automaticas, falhou, semContas, executar, mover,
   onAbrirLink, onComoCliente, onFeita }: {
-  post: TPost; gestor: boolean; pedeAprovacao: boolean; comBuffer: boolean; horarios: Horarios & { recarregar: () => Promise<void> }; ocupado: boolean;
+  post: TPost; gestor: boolean; pedeAprovacao: boolean; comBuffer: boolean; horarios: Horarios & { recarregar: () => Promise<void> }; ocupado: boolean; erro: string | null;
   aEnviar: boolean; automaticas: boolean; falhou: boolean; semContas: boolean;
-  executar: (o: { data?: string | null; ate: TPost["estado"]; agora?: boolean; texto?: string }) => Promise<TPost | null | undefined>;
+  executar: (o: { data?: string | null; fila?: boolean; ate: TPost["estado"]; agora?: boolean; texto?: string }) => Promise<TPost | null | undefined>;
   mover: (estado: TPost["estado"], texto?: string) => Promise<TPost | null | undefined>;
   onAbrirLink: () => void; onComoCliente: () => void; onFeita: (y: Publicacao) => void;
 }) {
@@ -459,6 +462,8 @@ function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupa
   const e = useEscolha(post.data, horarios, sozinho);
   const igualAoMarcado = !!post.data && !!e.instante && paraCampoData(e.instante) === paraCampoData(post.data);
   const marcado = pronto && automaticas && !falhou && !!post.data && !jaPassou(post.data);
+  // «Primeiro da fila» com outros posts a empurrar: a hora deste e a dos outros gravam-se juntas.
+  const fila = e.escolha === "fila" && horarios.empurra.length > 0;
   const passou = e.escolha !== "agora" && tarde(e.instante);
   const semHora = e.escolha !== "agora" && !e.instante;
   const ocupa = ocupado || aEnviar;
@@ -481,15 +486,15 @@ function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupa
     principal = (
       <>
         <button type="button" className="btn btn-primary w-full" disabled={ocupa} onClick={onAbrirLink}>Ver o link para enviar ao cliente</button>
-        {!igualAoMarcado && !(e.escolha === "agora" && post.data && jaPassou(post.data)) && !passou && !semHora && (
-          <button type="button" className="btn btn-ghost w-full" disabled={ocupa} onClick={async () => { if (await aTempo()) await executar({ data: alvo(), ate: "aprovacao" }); }}>Guardar a nova hora</button>
+        {(!igualAoMarcado || fila) && !(e.escolha === "agora" && post.data && jaPassou(post.data)) && !passou && !semHora && (
+          <button type="button" className="btn btn-ghost w-full" disabled={ocupa} onClick={async () => { if (await aTempo()) await executar({ data: alvo(), fila, ate: "aprovacao" }); }}>Guardar a nova hora</button>
         )}
       </>
     );
   } else if (doCliente) {
     principal = (
       <button type="button" className="btn btn-primary w-full" disabled={ocupa || passou || (sozinho && semHora)}
-        onClick={async () => { if (await aTempo() && await executar({ data: sozinho || e.instante ? alvo() : undefined, ate: "aprovacao" })) onAbrirLink(); }}>
+        onClick={async () => { if (await aTempo() && await executar({ data: sozinho || e.instante ? alvo() : undefined, fila, ate: "aprovacao" })) onAbrirLink(); }}>
         {ocupado ? "Um momento…" : "Enviar ao cliente para aprovar"}
       </button>
     );
@@ -525,7 +530,7 @@ function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupa
     } else {
       principal = (
         <button type="button" className="btn btn-primary w-full" disabled={ocupa || passou || semHora || faltaComo}
-          onClick={async () => { if (await aTempo() && await executar({ data: e.instante, ate: "pronto", texto })) setMudarHora(false); }}>
+          onClick={async () => { if (await aTempo() && await executar({ data: e.instante, fila, ate: "pronto", texto })) setMudarHora(false); }}>
           {ocupado ? "Um momento…" : rotuloDoBotao(e.escolha, e.instante)}
         </button>
       );
@@ -583,6 +588,8 @@ function PassoPublicar({ post, gestor, pedeAprovacao, comBuffer, horarios, ocupa
           {gestor ? <Link href="/gestao" className="font-semibold text-ink underline">Ligar as contas dele em Gestão</Link> : "Um gestor pode ligá-las em Gestão."}
         </p>
       )}
+      {/* A lista dos que mudam de hora é comprida: o erro também aparece junto do botão. */}
+      {fila && <Erro texto={erro} />}
       <div role="status" aria-live="polite" className="space-y-2">
         {principal}
         {mostraEscolha && passou && !aEnviar && <p className="hint">Essa hora já passou. Escolha outra.</p>}
