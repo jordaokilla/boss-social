@@ -63,6 +63,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   `relatorio_mes`): o que saiu no mês com os links de cada rede, por rede, aprovados e alterações pedidas, e o que já
   está marcado para o mês seguinte. Sem o título nem as notas da agência. A agência envia o resumo do seu WhatsApp ou
   e-mail, ou guarda em PDF (a impressão sai sempre em claro e sem a moldura).
+- Quando publicar (`components/Publicar.tsx`, `components/HorariosBuffer.tsx`): «Próximo espaço livre» não mexe em
+  ninguém; «Primeiro da fila» toma a hora do primeiro post do cliente e cada um dos seguintes passa para a hora do que
+  vem a seguir, até um horário livre. As contas vêm da acção `horarios` (`empurra`), o ecrã mostra quem muda de hora, e
+  `social.fila_primeiro` grava tudo de uma vez (ou recusa, se a fila mudou). Com posts a empurrar, nunca vem escolhido.
 - Resultados (separador «Resultados» do cliente, `components/Resultados.tsx`, função `resultados`): os números dos
   posts lidos no Buffer uma vez por dia (função `social-publicar`, acção `metricas`, appbossao), incluindo os posts
   feitos fora do BOSS; totais contra o mesmo número de dias antes, por rede, lista por envolvimento, alcance ou data, e

@@ -1,12 +1,13 @@
 "use client";
 import { useId, useState } from "react";
 import { CalendarCheck } from "lucide-react";
+import type { Empurrado } from "@/lib/tipos";
 import { doCampoData, jaPassou, paraCampoData, quando } from "@/lib/formato";
 
-/** Quando publicar: agora, no próximo espaço livre do Buffer, em primeiro na fila do Buffer, ou noutro dia e hora. */
+/** Quando publicar: agora, no próximo espaço livre do Buffer, em primeiro na fila (os outros passam para a hora a seguir), ou noutro dia e hora. */
 export type Quando = "agora" | "livre" | "fila" | "outra";
 
-export interface Horarios { livre: string | null; fila: string | null; carregando: boolean; aviso: string | null }
+export interface Horarios { livre: string | null; fila: string | null; empurra: Empurrado[]; carregando: boolean; aviso: string | null }
 
 /** Uma hora que já passou ou falta menos de 2 minutos: já não serve para agendar. */
 export const tarde = (iso: string | null) => !!iso && new Date(iso).getTime() < Date.now() + 2 * 60_000;
@@ -18,11 +19,13 @@ export const tarde = (iso: string | null) => !!iso && new Date(iso).getTime() < 
 export function escolhaInicial(data: string | null, h: Horarios, comAgora: boolean): Quando {
   const igual = (a: string | null) => !!a && !!data && paraCampoData(a) === paraCampoData(data);
   if (igual(h.livre)) return "livre";
-  if (igual(h.fila)) return "fila";
+  // Empurrar os outros posts é sempre uma escolha da pessoa: nunca vem escolhido.
+  const filaSemMexer = h.empurra.length === 0;
+  if (igual(h.fila) && filaSemMexer) return "fila";
   if (data && !jaPassou(data)) return "outra";
   if (data && comAgora) return "agora";
   if (h.livre) return "livre";
-  if (h.fila) return "fila";
+  if (h.fila && filaSemMexer) return "fila";
   return "outra";
 }
 
@@ -55,7 +58,7 @@ export function EscolherQuando({ escolha, onEscolha, outra, onOutra, horarios, c
   const opcoes: { q: Quando; titulo: string; detalhe: string | null; explica: string | null }[] = [];
   if (comAgora) opcoes.push({ q: "agora", titulo: rotuloAgora, detalhe: null, explica: null });
   if (comBuffer && horarios.livre) opcoes.push({ q: "livre", titulo: "Próximo espaço livre", detalhe: quando(horarios.livre), explica: "A primeira hora do Buffer sem nenhum outro post." });
-  if (comBuffer && horarios.fila) opcoes.push({ q: "fila", titulo: "Primeiro da fila", detalhe: quando(horarios.fila), explica: "A próxima hora do Buffer, mesmo que já tenha outro post." });
+  if (comBuffer && horarios.fila) opcoes.push({ q: "fila", titulo: "Primeiro da fila", detalhe: quando(horarios.fila), explica: explicaFila(horarios.empurra.length) });
   opcoes.push({ q: "outra", titulo: "Outro dia e hora", detalhe: null, explica: null });
   const so = opcoes.length === 1;
   return (
@@ -78,6 +81,7 @@ export function EscolherQuando({ escolha, onEscolha, outra, onOutra, horarios, c
           })}
         </div>
       )}
+      {comBuffer && escolha === "fila" && horarios.empurra.length > 0 && <Empurrados lista={horarios.empurra} />}
       {(so || escolha === "outra") && (
         <div className={so ? "" : "mt-2"}>
           <label className="sr-only" htmlFor={`${id}-data`}>Dia e hora</label>
@@ -90,6 +94,33 @@ export function EscolherQuando({ escolha, onEscolha, outra, onOutra, horarios, c
         {comBuffer && horarios.aviso && ` ${horarios.aviso}`}
       </p>
     </fieldset>
+  );
+}
+
+const explicaFila = (n: number) =>
+  n === 0 ? "Fica à frente dos outros posts deste cliente."
+    : n === 1 ? "O post que lá estava passa para a hora a seguir."
+      : `Os ${n} posts seguintes passam cada um para a hora a seguir.`;
+
+/** Os posts que mudam de hora, com a hora antiga e a nova: os primeiros à vista, os outros com um toque. */
+function Empurrados({ lista }: { lista: Empurrado[] }) {
+  const linha = (e: Empurrado) => (
+    <li key={e.id} className="py-2">
+      <span className="line-clamp-2 text-[15px] font-semibold break-words text-ink">{e.titulo}</span>
+      <span className="block text-sm text-muted">De {quando(e.de)} para <strong className="text-ink">{quando(e.para)}</strong></span>
+    </li>
+  );
+  return (
+    <div className="mt-2 rounded-xl border border-line px-3.5 py-2">
+      <p className="pt-1 text-sm font-semibold">{lista.length === 1 ? "Muda de hora:" : `Mudam de hora ${lista.length} posts:`}</p>
+      <ul className="divide-y divide-divider">{lista.slice(0, 3).map(linha)}</ul>
+      {lista.length > 3 && (
+        <details className="border-t border-divider">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold underline">Ver os outros {lista.length - 3}</summary>
+          <ul className="divide-y divide-divider">{lista.slice(3).map(linha)}</ul>
+        </details>
+      )}
+    </div>
   );
 }
 
